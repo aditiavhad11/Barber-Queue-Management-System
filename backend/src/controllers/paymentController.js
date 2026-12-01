@@ -9,6 +9,7 @@ import { recordBookingTransition } from "../services/bookingStateMachine.js";
 import { jsonIds, parseJson } from "../utils/json.js";
 import { money } from "../utils/money.js";
 import { AppError } from "../utils/AppError.js";
+import { NEW_CUSTOMER_RESERVATION_MINUTES } from "../utils/offerEligibility.js";
 import {
   clockMinutes,
   localDateKey,

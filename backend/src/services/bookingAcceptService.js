@@ -14,7 +14,12 @@ import { recordBookingTransition } from "./bookingStateMachine.js";
  * @param {string}  [overrideToken]  - Optional manual token (e.g. req.body.token)
  * @returns {Promise<{ token: string }>}
  */
-export async function acceptBookingCore(connection, booking, overrideToken = "", actor = {}) {
+export async function acceptBookingCore(
+  connection,
+  booking,
+  overrideToken = "",
+  actor = {},
+) {
   // Lock the barber and count accepted entries plus recent payment reservations.
   await validateQueueCapacity(connection, {
     shopId: booking.shopId,
@@ -54,8 +59,7 @@ export async function acceptBookingCore(connection, booking, overrideToken = "",
           now,
         );
         return (
-          walkInWorkload + Number(appointment.duration_minutes || 0) >
-          available
+          walkInWorkload + Number(appointment.duration_minutes || 0) > available
         );
       });
       if (blockingAppointment)
@@ -163,4 +167,3 @@ export async function executeBookingAcceptance(
     connection.release();
   }
 }
-
