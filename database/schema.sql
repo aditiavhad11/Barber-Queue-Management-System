@@ -1,27 +1,51 @@
 -- =====================================================================
--- barber_queue : complete schema (merged)
--- Includes: schema.sql + add_password_auth + add_upi_qr_payment +
---           add_queue_reviews + add_service_unavailability +
---           add_complaint_details_and_resolution + add_complaint_target_routing +
---           add_schemes_offers + add_booking_service_edits
+-- barber_queue : COMPLETE SCHEMA (single source of truth)
+--
+-- Replaces (merged, in this order):
+--   schema.sql (base + legacy add_* scripts)
+--   001_initial_schema.sql
+--   002_schemes_and_features.sql
+--   003_payment_booking_date.sql
+--   003_performance_indexes.sql
+--   004_emergency_closure_email_outbox.sql
+--   005_booking_soft_delete.sql
+--
+-- Requires : MySQL 8.0.16+ (CHECK constraints, DESC indexes)
+-- Engine   : InnoDB, utf8mb4 / utf8mb4_unicode_ci
 --
 -- Safe to run on:
---   * a fresh server       -> Part 1 creates everything, Part 2 is a no-op
---   * an existing database -> Part 1 skips tables that exist, Part 2 adds
---                             any missing columns / indexes and backfills
--- Re-running is harmless (fully idempotent). Requires MySQL 8.0.16+.
+--   * a fresh server       -> PART 1 creates everything, PART 2 is a no-op
+--   * an existing database -> PART 1 skips tables that already exist,
+--                             PART 2 adds any missing columns / indexes
+--                             and runs the guarded data backfills
+-- Re-running is harmless (idempotent).
 -- =====================================================================
 
--- DANGER: uncomment ONLY for a throwaway dev reset. It wipes all data and
--- contradicts the "safe to re-run on an existing database" guarantee above.
+-- DANGER: uncomment ONLY for a throwaway local dev reset. It wipes ALL data
+-- and contradicts the "safe to re-run" guarantee above.
+-- DROP DATABASE IF EXISTS barber_queue;
 
-DROP DATABASE IF EXISTS barber_queue;
 CREATE DATABASE IF NOT EXISTS barber_queue CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE barber_queue;
 
 -- =====================================================================
 -- PART 1 : TABLES (final shape, FK-safe creation order)
+--
+--   1. Identity & auth      users, otp_codes
+--   2. Shop core            shops, shop_photos, services, barbers,
+--                           barber_services, customers, shop_co_owners
+--   3. Offers               schemes
+--   4. Bookings (ACTIVE)    payment_bookings, booking_reviews,
+--                           booking_service_edits, service_unavailability
+--   5. Support & ops        complaints, notifications, audit_logs
+--   6. Emergency closures   emergency_closures,
+--                           emergency_closure_notifications
+--   7. LEGACY (deprecated)  queue_entries, payments, refunds, reviews
 -- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 1. IDENTITY & AUTH
+-- ---------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS users (
   id CHAR(36) PRIMARY KEY,
@@ -44,6 +68,10 @@ CREATE TABLE IF NOT EXISTS otp_codes (
   INDEX idx_otp_email (email),
   INDEX idx_otp_expiry (expires_at)
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 2. SHOP CORE
+-- ---------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS shops (
   id CHAR(36) PRIMARY KEY,
@@ -70,7 +98,9 @@ CREATE TABLE IF NOT EXISTS shops (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_shop_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE RESTRICT,
   INDEX idx_shop_owner (owner_id),
-  INDEX idx_shop_status (status, active)
+  -- Covers listApproved: WHERE status='approved' AND active=1 ORDER BY name ASC
+  -- (also serves plain (status, active) lookups as its left prefix)
+  INDEX idx_shop_approved_name (status, active, name)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS shop_photos (
@@ -131,48 +161,26 @@ CREATE TABLE IF NOT EXISTS customers (
   FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- =====================================================================
--- DEPRECATED: queue_entries (Replaced by `payment_bookings`)
--- Retained solely for historical migration backwards-compatibility.
--- =====================================================================
-CREATE TABLE IF NOT EXISTS queue_entries (
+CREATE TABLE IF NOT EXISTS shop_co_owners (
   id CHAR(36) PRIMARY KEY,
   shop_id CHAR(36) NOT NULL,
-  barber_id CHAR(36) NOT NULL,
-  customer_id CHAR(36) NOT NULL,
-  service_id CHAR(36) NOT NULL,
-  token VARCHAR(20) NOT NULL,
-  status ENUM('waiting','your_turn','in_service','completed','skipped','no_show','cancelled') NOT NULL DEFAULT 'waiting',
-  payment_status ENUM('pending','successful','failed','refunded') NOT NULL DEFAULT 'pending',
-  payment_amount DECIMAL(10,2) NOT NULL,
-  joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(190) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  title VARCHAR(60) NOT NULL DEFAULT 'Co-Owner',
+  password_hash VARCHAR(255) NOT NULL,
+  permissions_json JSON NOT NULL,
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  FOREIGN KEY (barber_id) REFERENCES barbers(id) ON DELETE RESTRICT,
-  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
-  FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT,
-  INDEX idx_queue_shop_barber (shop_id, barber_id, status),
-  INDEX idx_queue_customer (customer_id, status)
+  INDEX idx_co_owner_shop (shop_id),
+  INDEX idx_co_owner_email (email)
 ) ENGINE=InnoDB;
 
--- =====================================================================
--- DEPRECATED: payments (Replaced by `payment_bookings`)
--- Retained solely for historical migration backwards-compatibility.
--- =====================================================================
-CREATE TABLE IF NOT EXISTS payments (
-  id CHAR(36) PRIMARY KEY,
-  shop_id CHAR(36) NOT NULL,
-  queue_id CHAR(36),
-  customer_id CHAR(36) NOT NULL,
-  amount DECIMAL(10,2) NOT NULL,
-  provider VARCHAR(50) NOT NULL DEFAULT 'mock',
-  status ENUM('successful','failed','cancelled','refunded') NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  FOREIGN KEY (queue_id) REFERENCES queue_entries(id) ON DELETE SET NULL,
-  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
-  INDEX idx_payment_shop (shop_id, status)
-) ENGINE=InnoDB;
+-- ---------------------------------------------------------------------
+-- 3. OFFERS / SCHEMES  (must exist before payment_bookings: FK scheme_id)
+-- ---------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS schemes (
   id CHAR(36) PRIMARY KEY,
@@ -209,106 +217,18 @@ CREATE TABLE IF NOT EXISTS schemes (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  UNIQUE KEY uq_scheme_shop_code (shop_id,promo_code),
-  INDEX idx_scheme_shop_status (shop_id,status,starts_at,ends_at)
+  UNIQUE KEY uq_scheme_shop_code (shop_id, promo_code),
+  INDEX idx_scheme_shop_status (shop_id, status, starts_at, ends_at)
 ) ENGINE=InnoDB;
 
--- =====================================================================
--- DEPRECATED: refunds (Replaced by booking_service_edits / payment_bookings refund fields)
--- =====================================================================
-CREATE TABLE IF NOT EXISTS refunds (
-  id CHAR(36) PRIMARY KEY,
-  payment_id CHAR(36) NOT NULL,
-  customer_id CHAR(36) NOT NULL,
-  amount DECIMAL(10,2) NOT NULL,
-  status ENUM('requested','approved','processed','rejected') NOT NULL DEFAULT 'requested',
-  reason TEXT,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
-  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB;
+-- ---------------------------------------------------------------------
+-- 4. BOOKINGS (ACTIVE SYSTEM)
+-- ---------------------------------------------------------------------
 
--- =====================================================================
--- DEPRECATED: reviews (Replaced by `booking_reviews`)
--- =====================================================================
-CREATE TABLE IF NOT EXISTS reviews (
-  id CHAR(36) PRIMARY KEY,
-  shop_id CHAR(36) NOT NULL,
-  customer_id CHAR(36) NOT NULL,
-  queue_id CHAR(36) NOT NULL UNIQUE,
-  rating TINYINT UNSIGNED NOT NULL,
-  text TEXT NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CHECK (rating BETWEEN 1 AND 5),
-  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
-  FOREIGN KEY (queue_id) REFERENCES queue_entries(id) ON DELETE CASCADE,
-  INDEX idx_review_shop (shop_id)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS complaints (
-  id CHAR(36) PRIMARY KEY,
-  customer_id CHAR(36) NOT NULL,
-  shop_id CHAR(36) NOT NULL,
-  issue TEXT NOT NULL,
-  issue_type VARCHAR(80) NOT NULL DEFAULT 'Other',
-  subject VARCHAR(190) NULL,
-  description TEXT NULL,
-  target_type ENUM('staff','owner') NOT NULL DEFAULT 'owner',
-  target_barber_id CHAR(36) NULL,
-  status ENUM('open','investigating','resolved','closed') NOT NULL DEFAULT 'open',
-  resolved_at DATETIME NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
-  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  INDEX idx_complaint_routing (target_type, shop_id, status)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS notifications (
-  id CHAR(36) PRIMARY KEY,
-  user_id CHAR(36),
-  shop_id CHAR(36),
-  tone ENUM('info','ok','alert','warn') NOT NULL DEFAULT 'info',
-  text TEXT NOT NULL,
-  read_at DATETIME NULL,
-  ref_id CHAR(36) NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  INDEX idx_notification_ref (ref_id),
-  INDEX idx_notification_user (user_id, created_at),
-  INDEX idx_notification_shop (shop_id, created_at)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS emergency_closures (
-  id CHAR(36) PRIMARY KEY,
-  shop_id CHAR(36) NOT NULL,
-  closure_type ENUM('hours','days') NOT NULL DEFAULT 'days',
-  start_at DATETIME NOT NULL,
-  end_at DATETIME NULL,
-  reason VARCHAR(255) NULL,
-  status ENUM('active','ended','expired') NOT NULL DEFAULT 'active',
-  created_by CHAR(36) NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  ended_at DATETIME NULL,
-  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
-  INDEX idx_emergency_closure_shop_period (shop_id, start_at, end_at, status)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS audit_logs (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  actor_id CHAR(36),
-  action VARCHAR(120) NOT NULL,
-  entity_type VARCHAR(60),
-  entity_id CHAR(36),
-  metadata_json JSON,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL,
-  INDEX idx_audit_created (created_at)
-) ENGINE=InnoDB;
-
--- Customer payment submissions. Only an owner ACCEPT moves a row into the queue.
+-- Unified payment + queue bookings. Customer payment submissions land here;
+-- only an owner ACCEPT moves a row into the live queue.
+-- Soft delete: deleted_at/by/by_role hide history for owners without losing
+-- payment rows.
 CREATE TABLE IF NOT EXISTS payment_bookings (
   id CHAR(36) PRIMARY KEY,
   shop_id CHAR(36) NOT NULL,
@@ -351,6 +271,7 @@ CREATE TABLE IF NOT EXISTS payment_bookings (
   deleted_by_role VARCHAR(20) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  -- Token uniqueness per shop (also serves next-free-token scan in acceptBookingCore)
   UNIQUE KEY uq_booking_shop_token (shop_id, token),
   FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
   FOREIGN KEY (barber_id) REFERENCES barbers(id) ON DELETE CASCADE,
@@ -359,22 +280,36 @@ CREATE TABLE IF NOT EXISTS payment_bookings (
   INDEX idx_booking_shop_status (shop_id, status),
   INDEX idx_booking_customer (customer_id, status),
   INDEX idx_booking_request (customer_id, request_hash, status),
-  INDEX idx_booking_scheme_status (scheme_id,status),
-  INDEX idx_booking_scheduled_queue (booking_date,queue_status,barber_id),
+  -- listQueue / acceptBooking / setQueueStatus:
+  --   WHERE shop_id=? AND barber_id=? AND status='accepted' AND queue_status IN (...)
+  INDEX idx_booking_queue (shop_id, barber_id, status, queue_status),
+  -- scheduledQueueService / prebookings / appointment-overlap check:
+  --   WHERE shop_id=? AND barber_id=? AND booking_date=? AND queue_status NOT IN (...)
+  INDEX idx_booking_scheduled (shop_id, barber_id, booking_date, queue_status),
+  -- Cross-shop queue worker scan by date
+  INDEX idx_booking_scheduled_queue (booking_date, queue_status, barber_id),
+  -- schemeService.evaluateScheme usage counting
+  INDEX idx_booking_scheme (scheme_id, status, created_at),
   INDEX idx_booking_deleted_at (deleted_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS emergency_closure_notifications (
-  closure_id CHAR(36) NOT NULL,
-  booking_id CHAR(36) NOT NULL,
-  sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  email_sent_at DATETIME NULL,
-  PRIMARY KEY (closure_id, booking_id),
-  FOREIGN KEY (closure_id) REFERENCES emergency_closures(id) ON DELETE CASCADE,
-  FOREIGN KEY (booking_id) REFERENCES payment_bookings(id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS booking_reviews (
+  id CHAR(36) PRIMARY KEY,
+  shop_id CHAR(36) NOT NULL,
+  customer_id CHAR(36) NOT NULL,
+  queue_id VARCHAR(60) NOT NULL UNIQUE,
+  rating TINYINT UNSIGNED NOT NULL,
+  text TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
+  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE CASCADE,
+  -- Serves both GROUP BY shop_id aggregates (AVG/COUNT) and
+  -- WHERE shop_id=? ORDER BY created_at DESC
+  INDEX idx_review_shop_date (shop_id, created_at DESC)
 ) ENGINE=InnoDB;
 
 -- Service edit payments/refunds are kept separate from the original booking payment.
+-- resolved_by holds an owner / shop / co-owner id (CHAR(64)), so it is not a FK.
 CREATE TABLE IF NOT EXISTS booking_service_edits (
   id CHAR(36) PRIMARY KEY,
   request_key CHAR(36) NOT NULL,
@@ -421,53 +356,179 @@ CREATE TABLE IF NOT EXISTS service_unavailability (
   FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS booking_reviews (
+-- ---------------------------------------------------------------------
+-- 5. SUPPORT & OPS
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS complaints (
+  id CHAR(36) PRIMARY KEY,
+  customer_id CHAR(36) NOT NULL,
+  shop_id CHAR(36) NOT NULL,
+  issue TEXT NOT NULL,
+  issue_type VARCHAR(80) NOT NULL DEFAULT 'Other',
+  subject VARCHAR(190) NULL,
+  description TEXT NULL,
+  target_type ENUM('staff','owner') NOT NULL DEFAULT 'owner',
+  target_barber_id CHAR(36) NULL,
+  status ENUM('open','investigating','resolved','closed') NOT NULL DEFAULT 'open',
+  resolved_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
+  INDEX idx_complaint_routing (target_type, shop_id, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36),
+  shop_id CHAR(36),
+  tone ENUM('info','ok','alert','warn') NOT NULL DEFAULT 'info',
+  text TEXT NOT NULL,
+  read_at DATETIME NULL,
+  ref_id CHAR(36) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
+  INDEX idx_notification_ref (ref_id),
+  INDEX idx_notification_user (user_id, created_at),
+  INDEX idx_notification_shop (shop_id, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  actor_id CHAR(36),
+  action VARCHAR(120) NOT NULL,
+  entity_type VARCHAR(60),
+  entity_id CHAR(36),
+  metadata_json JSON,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_audit_created (created_at)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 6. EMERGENCY CLOSURES (single source of truth)
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS emergency_closures (
+  id CHAR(36) PRIMARY KEY,
+  shop_id CHAR(36) NOT NULL,
+  closure_type ENUM('hours','days') NOT NULL DEFAULT 'days',
+  start_at DATETIME NOT NULL,
+  end_at DATETIME NULL,
+  reason VARCHAR(255) NULL,
+  status ENUM('active','ended','expired') NOT NULL DEFAULT 'active',
+  created_by CHAR(36) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ended_at DATETIME NULL,
+  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+  INDEX idx_emergency_closure_shop_period (shop_id, start_at, end_at, status)
+) ENGINE=InnoDB;
+
+-- Per-booking delivery state so failed Redis jobs can be reconciled safely.
+-- email_sent_at stays NULL until the email is actually delivered.
+CREATE TABLE IF NOT EXISTS emergency_closure_notifications (
+  closure_id CHAR(36) NOT NULL,
+  booking_id CHAR(36) NOT NULL,
+  sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  email_sent_at DATETIME NULL,
+  PRIMARY KEY (closure_id, booking_id),
+  FOREIGN KEY (closure_id) REFERENCES emergency_closures(id) ON DELETE CASCADE,
+  FOREIGN KEY (booking_id) REFERENCES payment_bookings(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 7. LEGACY / DEPRECATED TABLES  (DO NOT USE IN NEW FEATURES)
+-- Kept only for historical backwards compatibility. The active system uses
+--   queue_entries / payments -> payment_bookings
+--   refunds                  -> booking_service_edits + payment_bookings refund fields
+--   reviews                  -> booking_reviews
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS queue_entries (
+  id CHAR(36) PRIMARY KEY,
+  shop_id CHAR(36) NOT NULL,
+  barber_id CHAR(36) NOT NULL,
+  customer_id CHAR(36) NOT NULL,
+  service_id CHAR(36) NOT NULL,
+  token VARCHAR(20) NOT NULL,
+  status ENUM('waiting','your_turn','in_service','completed','skipped','no_show','cancelled') NOT NULL DEFAULT 'waiting',
+  payment_status ENUM('pending','successful','failed','refunded') NOT NULL DEFAULT 'pending',
+  payment_amount DECIMAL(10,2) NOT NULL,
+  joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
+  FOREIGN KEY (barber_id) REFERENCES barbers(id) ON DELETE RESTRICT,
+  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+  FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT,
+  INDEX idx_queue_shop_barber (shop_id, barber_id, status),
+  INDEX idx_queue_customer (customer_id, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS payments (
+  id CHAR(36) PRIMARY KEY,
+  shop_id CHAR(36) NOT NULL,
+  queue_id CHAR(36),
+  customer_id CHAR(36) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  provider VARCHAR(50) NOT NULL DEFAULT 'mock',
+  status ENUM('successful','failed','cancelled','refunded') NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
+  FOREIGN KEY (queue_id) REFERENCES queue_entries(id) ON DELETE SET NULL,
+  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+  INDEX idx_payment_shop (shop_id, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS refunds (
+  id CHAR(36) PRIMARY KEY,
+  payment_id CHAR(36) NOT NULL,
+  customer_id CHAR(36) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  status ENUM('requested','approved','processed','rejected') NOT NULL DEFAULT 'requested',
+  reason TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS reviews (
   id CHAR(36) PRIMARY KEY,
   shop_id CHAR(36) NOT NULL,
   customer_id CHAR(36) NOT NULL,
-  queue_id VARCHAR(60) NOT NULL UNIQUE,
+  queue_id CHAR(36) NOT NULL UNIQUE,
   rating TINYINT UNSIGNED NOT NULL,
   text TEXT NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK (rating BETWEEN 1 AND 5),
   FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE CASCADE,
-  INDEX idx_booking_review_shop (shop_id)
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS shop_co_owners (
-  id CHAR(36) PRIMARY KEY,
-  shop_id CHAR(36) NOT NULL,
-  name VARCHAR(120) NOT NULL,
-  email VARCHAR(190) NOT NULL,
-  phone VARCHAR(40) NOT NULL,
-  title VARCHAR(60) NOT NULL DEFAULT 'Co-Owner',
-  password_hash VARCHAR(255) NOT NULL,
-  permissions_json JSON NOT NULL,
-  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE,
-  INDEX idx_co_owner_shop (shop_id),
-  INDEX idx_co_owner_email (email)
+  FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+  FOREIGN KEY (queue_id) REFERENCES queue_entries(id) ON DELETE CASCADE,
+  INDEX idx_review_shop (shop_id)
 ) ENGINE=InnoDB;
 
 
 -- =====================================================================
 -- PART 2 : UPGRADE OLDER DATABASES (no-op on a fresh install)
--- Each step checks information_schema first, so it is safe to re-run.
+-- Every step checks information_schema first, so it is safe to re-run.
 -- =====================================================================
 
--- ---- users (add_password_auth) --------------------------------------
+-- ---- users -------------------------------------------------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='password_hash');
 SET @ddl := IF(@c=0, 'ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NULL', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- ---- shops (add_upi_qr_payment) -------------------------------------
+-- ---- shops -------------------------------------------------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shops' AND COLUMN_NAME='upi_qr_url');
 SET @ddl := IF(@c=0, 'ALTER TABLE shops ADD COLUMN upi_qr_url TEXT NULL', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- ---- payment_bookings (add_service_unavailability, add_upi_qr_payment, add_queue_reviews)
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shops' AND INDEX_NAME='idx_shop_approved_name');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_shop_approved_name ON shops (status, active, name)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- payment_bookings (columns) ----------------------------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND COLUMN_NAME='booking_date');
 SET @ddl := IF(@c=0, 'ALTER TABLE payment_bookings ADD COLUMN booking_date DATE NULL AFTER customer_id', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -520,18 +581,6 @@ SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DA
 SET @ddl := IF(@c=0, 'ALTER TABLE payment_bookings ADD COLUMN deleted_by_role VARCHAR(20) NULL', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
-SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_deleted_at');
-SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_deleted_at ON payment_bookings (deleted_at)', 'SELECT 1');
-PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
-
--- status enum: add 'payment_submitted' etc. on databases created before the UPI flow
-SET @type := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND COLUMN_NAME='status');
-SET @ddl := IF(@type IS NOT NULL AND LOCATE('''payment_submitted''', @type)=0,
-  'ALTER TABLE payment_bookings MODIFY COLUMN status ENUM(''payment_submitted'',''accepted'',''rejected'',''created'',''paid'',''failed'',''cancelled'') NOT NULL DEFAULT ''payment_submitted''',
-  'SELECT 1');
-PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
-
--- schemes / offers (add_schemes_offers)
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND COLUMN_NAME='original_amount');
 SET @ddl := IF(@c=0, 'ALTER TABLE payment_bookings ADD COLUMN original_amount DECIMAL(10,2) NULL AFTER amount', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -544,10 +593,40 @@ SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DA
 SET @ddl := IF(@c=0, 'ALTER TABLE payment_bookings ADD COLUMN scheme_id CHAR(36) NULL AFTER discount_amount', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
-SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_scheme_status');
-SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_scheme_status ON payment_bookings (scheme_id,status)', 'SELECT 1');
+-- status enum: add 'payment_submitted' etc. on databases created before the UPI flow
+SET @type := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND COLUMN_NAME='status');
+SET @ddl := IF(@type IS NOT NULL AND LOCATE('''payment_submitted''', @type)=0,
+  'ALTER TABLE payment_bookings MODIFY COLUMN status ENUM(''payment_submitted'',''accepted'',''rejected'',''created'',''paid'',''failed'',''cancelled'') NOT NULL DEFAULT ''payment_submitted''',
+  'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- ---- payment_bookings (indexes) ----------------------------------------
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_queue');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_queue ON payment_bookings (shop_id, barber_id, status, queue_status)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_scheduled');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_scheduled ON payment_bookings (shop_id, barber_id, booking_date, queue_status)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_scheduled_queue');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_scheduled_queue ON payment_bookings (booking_date, queue_status, barber_id)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_scheme');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_scheme ON payment_bookings (scheme_id, status, created_at)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND INDEX_NAME='idx_booking_deleted_at');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_booking_deleted_at ON payment_bookings (deleted_at)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- booking_reviews (indexes) -----------------------------------------
+SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_reviews' AND INDEX_NAME='idx_review_shop_date');
+SET @ddl := IF(@c=0, 'CREATE INDEX idx_review_shop_date ON booking_reviews (shop_id, created_at DESC)', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- schemes (happy hour / new-customer offers) ------------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='schemes' AND COLUMN_NAME='new_customer_only');
 SET @ddl := IF(@c=0, 'ALTER TABLE schemes ADD COLUMN new_customer_only TINYINT(1) NOT NULL DEFAULT 0 AFTER promo_code', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -564,7 +643,7 @@ SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DA
 SET @ddl := IF(@c=0, 'ALTER TABLE schemes ADD COLUMN happy_hour_days_json JSON NULL AFTER happy_hour_end_time', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- ---- complaints (add_complaint_details_and_resolution, add_complaint_target_routing)
+-- ---- complaints (details, resolution, target routing) ------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='complaints' AND COLUMN_NAME='issue_type');
 SET @ddl := IF(@c=0, 'ALTER TABLE complaints ADD COLUMN issue_type VARCHAR(80) NOT NULL DEFAULT ''Other''', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -595,21 +674,7 @@ SET @c := (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA
 SET @ddl := IF(@c=0, 'CREATE INDEX idx_complaint_routing ON complaints (target_type, shop_id, status)', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- ---- data backfills (all guarded, safe to re-run) --------------------
-UPDATE complaints SET description = issue WHERE description IS NULL;
-
-UPDATE payment_bookings SET queue_status = 'Waiting'
-WHERE status = 'accepted' AND queue_status IS NULL;
-
-UPDATE payment_bookings
-SET payment_submitted_at = COALESCE(payment_submitted_at, paid_at, created_at)
-WHERE status = 'payment_submitted' AND payment_submitted_at IS NULL;
-
--- ---- barbers (new fields: age, phone, email, working_days_json) ------
-SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='emergency_closure_notifications' AND COLUMN_NAME='email_sent_at');
-SET @ddl := IF(@c=0, 'ALTER TABLE emergency_closure_notifications ADD COLUMN email_sent_at DATETIME NULL AFTER sent_at', 'SELECT 1');
-PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
-
+-- ---- barbers (age, phone, email, working days) -------------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='barbers' AND COLUMN_NAME='age');
 SET @ddl := IF(@c=0, 'ALTER TABLE barbers ADD COLUMN age TINYINT UNSIGNED NULL', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -626,7 +691,12 @@ SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DA
 SET @ddl := IF(@c=0, 'ALTER TABLE barbers ADD COLUMN working_days_json JSON NULL', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- ---- booking_service_edits (add_booking_service_edits) ---------------
+-- ---- emergency_closure_notifications (email outbox state) --------------
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='emergency_closure_notifications' AND COLUMN_NAME='email_sent_at');
+SET @ddl := IF(@c=0, 'ALTER TABLE emergency_closure_notifications ADD COLUMN email_sent_at DATETIME NULL AFTER sent_at', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- booking_service_edits ---------------------------------------------
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='booking_service_edits' AND COLUMN_NAME='proposed_total');
 SET @ddl := IF(@c=0, 'ALTER TABLE booking_service_edits ADD COLUMN proposed_total DECIMAL(10,2) NOT NULL DEFAULT 0', 'SELECT 1');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
@@ -651,3 +721,20 @@ SET @resolved_by_type := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHE
 SET @ddl := IF(LOWER(@resolved_by_type)='char(64)', 'SELECT 1',
   'ALTER TABLE booking_service_edits MODIFY COLUMN resolved_by CHAR(64) NULL');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- =====================================================================
+-- PART 3 : DATA BACKFILLS (guarded, safe to re-run)
+-- =====================================================================
+
+UPDATE complaints SET description = issue WHERE description IS NULL;
+
+UPDATE payment_bookings SET queue_status = 'Waiting'
+WHERE status = 'accepted' AND queue_status IS NULL;
+
+UPDATE payment_bookings
+SET payment_submitted_at = COALESCE(payment_submitted_at, paid_at, created_at)
+WHERE status = 'payment_submitted' AND payment_submitted_at IS NULL;
+
+-- =====================================================================
+-- END OF SCHEMA
+-- =====================================================================

@@ -2,7 +2,7 @@ import { rateLimit } from "express-rate-limit";
 
 export function createRateLimiter(options = {}) {
   return rateLimit({
-    windowMs: 15 * 60 * 1000,
+    windowMs: 1 * 60 * 1000,
     limit: 300,
     standardHeaders: true,
     legacyHeaders: false,

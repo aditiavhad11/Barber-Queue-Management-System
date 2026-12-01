@@ -35,8 +35,15 @@ const formatOfferTime = (value) => {
   const [hour, minute] = String(value).slice(0, 5).split(":").map(Number);
   return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, "0")}` : ""} ${hour >= 12 ? "PM" : "AM"}`;
 };
-const WEEKDAY_NAMES = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
-
+const WEEKDAY_NAMES = {
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+  Sat: "Saturday",
+  Sun: "Sunday",
+};
 
 export default function Booking() {
   const { id } = useParams();
@@ -86,39 +93,105 @@ export default function Booking() {
   const blockedSelection = selected.some((service) =>
     unavailableByService.has(service.id),
   );
-  const total = selected.reduce((n, s) => n + Number(s.price || 0) * Number(serviceQuantities[s.id] || 1), 0);
-  const duration = selected.reduce((n, s) => n + Number(s.duration || 0) * Number(serviceQuantities[s.id] || 1), 0);
-  const applicableBogoOffers = publicOffers.filter((offer) => {
-    if (offer.newCustomerOnly && offer.customerEligible === false) return false;
-    const requiredIds = (offer.serviceIds || []).map(String);
-    const rewardIds = (offer.rewardServiceIds?.length ? offer.rewardServiceIds : offer.rewardServiceId ? [offer.rewardServiceId] : []).map(String);
-    const hasAvailableReward = rewardIds.some((rewardId) => shop?.servicesList?.some((service) => String(service.id) === rewardId && service.enabled !== false));
-    return offer.offerType === "bogo" && requiredIds.length > 0 &&
-      hasAvailableReward &&
-      total >= Number(offer.minimumAmount || 0) &&
-      requiredIds.every((sid) => sids.includes(sid) && Number(serviceQuantities[sid] || 1) >= Number(offer.requiredQuantities?.[sid] || 1));
-  }).filter((offer) => !offer.promoCode
-    ? !appliedPromoCode
-    : String(offer.promoCode).toUpperCase() === appliedPromoCode);
-  const activeBogoOffer = applicableBogoOffers.find((offer) => String(offer.id) === String(selectedBogoOfferId)) || applicableBogoOffers[0] || null;
-  const activeRewardIds = (activeBogoOffer?.rewardServiceIds?.length
-    ? activeBogoOffer.rewardServiceIds.map(String)
-    : activeBogoOffer?.rewardServiceId ? [String(activeBogoOffer.rewardServiceId)] : [])
-    .filter((rewardId) => shop?.servicesList?.some((service) => String(service.id) === rewardId && service.enabled !== false));
-  const selectedRewards = activeBogoOffer?.rewardSelectionEnabled
-    ? Object.fromEntries(Object.entries(rewardServiceQuantities).filter(([sid]) => activeRewardIds.includes(sid)))
-    : {};
-  const selectedRewardCount = Object.values(selectedRewards).reduce((sum, quantity) => sum + Number(quantity || 0), 0);
-  const rewardLimit = Number(activeBogoOffer?.maxRewardCount || activeBogoOffer?.freeQuantity || 1);
-  const serviceEligibleBarbers = (shop?.barbersList || []).filter(
-    (b) => !sids.length || sids.every((sid) => (b.services || []).map(String).includes(sid)),
+  const total = selected.reduce(
+    (n, s) => n + Number(s.price || 0) * Number(serviceQuantities[s.id] || 1),
+    0,
   );
-  const shopBarbers = serviceEligibleBarbers.filter((barber) =>
-    !activeBogoOffer ||
-      ((activeBogoOffer.allBarbers || (activeBogoOffer.barberIds || []).map(String).includes(String(barber.id))) &&
-      (activeBogoOffer.rewardSelectionEnabled
-        ? (Object.keys(selectedRewards).length ? Object.keys(selectedRewards).every((sid) => (barber.services || []).map(String).includes(sid)) : activeRewardIds.some((sid) => (barber.services || []).map(String).includes(sid)))
-        : activeRewardIds.every((sid) => (barber.services || []).map(String).includes(sid)))),
+  const duration = selected.reduce(
+    (n, s) =>
+      n + Number(s.duration || 0) * Number(serviceQuantities[s.id] || 1),
+    0,
+  );
+  const applicableBogoOffers = publicOffers
+    .filter((offer) => {
+      if (offer.newCustomerOnly && offer.customerEligible === false)
+        return false;
+      const requiredIds = (offer.serviceIds || []).map(String);
+      const rewardIds = (
+        offer.rewardServiceIds?.length
+          ? offer.rewardServiceIds
+          : offer.rewardServiceId
+            ? [offer.rewardServiceId]
+            : []
+      ).map(String);
+      const hasAvailableReward = rewardIds.some((rewardId) =>
+        shop?.servicesList?.some(
+          (service) =>
+            String(service.id) === rewardId && service.enabled !== false,
+        ),
+      );
+      return (
+        offer.offerType === "bogo" &&
+        requiredIds.length > 0 &&
+        hasAvailableReward &&
+        total >= Number(offer.minimumAmount || 0) &&
+        requiredIds.every(
+          (sid) =>
+            sids.includes(sid) &&
+            Number(serviceQuantities[sid] || 1) >=
+              Number(offer.requiredQuantities?.[sid] || 1),
+        )
+      );
+    })
+    .filter((offer) =>
+      !offer.promoCode
+        ? !appliedPromoCode
+        : String(offer.promoCode).toUpperCase() === appliedPromoCode,
+    );
+  const activeBogoOffer =
+    applicableBogoOffers.find(
+      (offer) => String(offer.id) === String(selectedBogoOfferId),
+    ) ||
+    applicableBogoOffers[0] ||
+    null;
+  const activeRewardIds = (
+    activeBogoOffer?.rewardServiceIds?.length
+      ? activeBogoOffer.rewardServiceIds.map(String)
+      : activeBogoOffer?.rewardServiceId
+        ? [String(activeBogoOffer.rewardServiceId)]
+        : []
+  ).filter((rewardId) =>
+    shop?.servicesList?.some(
+      (service) => String(service.id) === rewardId && service.enabled !== false,
+    ),
+  );
+  const selectedRewards = activeBogoOffer?.rewardSelectionEnabled
+    ? Object.fromEntries(
+        Object.entries(rewardServiceQuantities).filter(([sid]) =>
+          activeRewardIds.includes(sid),
+        ),
+      )
+    : {};
+  const selectedRewardCount = Object.values(selectedRewards).reduce(
+    (sum, quantity) => sum + Number(quantity || 0),
+    0,
+  );
+  const rewardLimit = Number(
+    activeBogoOffer?.maxRewardCount || activeBogoOffer?.freeQuantity || 1,
+  );
+  const serviceEligibleBarbers = (shop?.barbersList || []).filter(
+    (b) =>
+      !sids.length ||
+      sids.every((sid) => (b.services || []).map(String).includes(sid)),
+  );
+  const shopBarbers = serviceEligibleBarbers.filter(
+    (barber) =>
+      !activeBogoOffer ||
+      ((activeBogoOffer.allBarbers ||
+        (activeBogoOffer.barberIds || [])
+          .map(String)
+          .includes(String(barber.id))) &&
+        (activeBogoOffer.rewardSelectionEnabled
+          ? Object.keys(selectedRewards).length
+            ? Object.keys(selectedRewards).every((sid) =>
+                (barber.services || []).map(String).includes(sid),
+              )
+            : activeRewardIds.some((sid) =>
+                (barber.services || []).map(String).includes(sid),
+              )
+          : activeRewardIds.every((sid) =>
+              (barber.services || []).map(String).includes(sid),
+            ))),
   );
   const solo = shopBarbers.length === 1 && !activeBogoOffer;
   const barber = shopBarbers.find(
@@ -143,8 +216,7 @@ export default function Booking() {
         };
 
   const loadQuote = async (code = appliedPromoCode) => {
-    if (!shop || !barber || !sids.length || blockedSelection)
-      return;
+    if (!shop || !barber || !sids.length || blockedSelection) return;
     const requestId = ++quoteRequestId.current;
     setQuoteBusy(true);
     setPaymentError("");
@@ -156,8 +228,14 @@ export default function Booking() {
         barberId: barber.id,
         bookingDate,
         scheduledTime: bookingDate === bookingToday() ? scheduledTime : "",
-        promoCode: activeBogoOffer?.rewardSelectionEnabled && selectedRewardCount === 0 ? "" : code,
-        bogoOfferId: activeBogoOffer?.rewardSelectionEnabled && selectedRewardCount > 0 ? activeBogoOffer.id : undefined,
+        promoCode:
+          activeBogoOffer?.rewardSelectionEnabled && selectedRewardCount === 0
+            ? ""
+            : code,
+        bogoOfferId:
+          activeBogoOffer?.rewardSelectionEnabled && selectedRewardCount > 0
+            ? activeBogoOffer.id
+            : undefined,
         rewardServiceQuantities: selectedRewards,
         beneficiary: beneficiaryBody(),
       });
@@ -206,10 +284,22 @@ export default function Booking() {
   useEffect(() => {
     let cancelled = false;
     if (!shop?.id) return undefined;
-    api.get(`/schemes/shop/${shop.id}`, { toastOnError: false })
-      .then(({ data }) => { if (!cancelled) setPublicOffers((Array.isArray(data) ? data : []).filter((offer) => offer.status === "active")); })
-      .catch(() => { if (!cancelled) setPublicOffers([]); });
-    return () => { cancelled = true; };
+    api
+      .get(`/schemes/shop/${shop.id}`, { toastOnError: false })
+      .then(({ data }) => {
+        if (!cancelled)
+          setPublicOffers(
+            (Array.isArray(data) ? data : []).filter(
+              (offer) => offer.status === "active",
+            ),
+          );
+      })
+      .catch(() => {
+        if (!cancelled) setPublicOffers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [shop?.id]);
 
   useEffect(() => {
@@ -322,7 +412,70 @@ export default function Booking() {
     agree,
   ][step];
 
-  const bogoRewardSelector = applicableBogoOffers.length > 0 && <section className="border border-khaki p-4 space-y-3"><p className="label">Choose BOGO rewards</p>{applicableBogoOffers.length > 1 && <div className="space-y-2">{applicableBogoOffers.map((offer) => <label key={offer.id} className="flex gap-2 text-sm"><input type="radio" name="booking-bogo-offer" checked={String(activeBogoOffer?.id) === String(offer.id)} onChange={() => { setSelectedBogoOfferId(String(offer.id)); setRewardServiceQuantities({}); setQuote(null); }} />{offer.title}</label>)}</div>}{activeBogoOffer?.rewardSelectionEnabled ? <><p className="text-sm">Select up to {rewardLimit} different reward services. Each selected service is free once.</p><SearchableServiceSelector services={shop.servicesList.filter((service) => activeRewardIds.includes(String(service.id)))} selectedIds={Object.keys(selectedRewards)} label="Search free reward services" onSelect={(service) => changeRewardSelection(String(service.id), true)} onRemove={(service) => changeRewardSelection(String(service.id), false)} disabled={(service) => dateRestrictions.some((restriction) => String(restriction.serviceId) === String(service.id)) || selectedRewardCount >= rewardLimit} selectedContent={(service) => <><b>{service.name}</b> · ₹{Number(service.price).toFixed(2)} <b className="text-olive">FREE</b></>} /><p className="text-xs text-soft">Selected {selectedRewardCount} of {rewardLimit} allowed.</p></> : <p className="text-sm">This existing BOGO offer applies its configured reward automatically.</p>}</section>;
+  const bogoRewardSelector = applicableBogoOffers.length > 0 && (
+    <section className="border border-khaki p-4 space-y-3">
+      <p className="label">Choose BOGO rewards</p>
+      {applicableBogoOffers.length > 1 && (
+        <div className="space-y-2">
+          {applicableBogoOffers.map((offer) => (
+            <label key={offer.id} className="flex gap-2 text-sm">
+              <input
+                type="radio"
+                name="booking-bogo-offer"
+                checked={String(activeBogoOffer?.id) === String(offer.id)}
+                onChange={() => {
+                  setSelectedBogoOfferId(String(offer.id));
+                  setRewardServiceQuantities({});
+                  setQuote(null);
+                }}
+              />
+              {offer.title}
+            </label>
+          ))}
+        </div>
+      )}
+      {activeBogoOffer?.rewardSelectionEnabled ? (
+        <>
+          <p className="text-sm">
+            Select up to {rewardLimit} different reward services. Each selected
+            service is free once.
+          </p>
+          <SearchableServiceSelector
+            services={shop.servicesList.filter((service) =>
+              activeRewardIds.includes(String(service.id)),
+            )}
+            selectedIds={Object.keys(selectedRewards)}
+            label="Search free reward services"
+            onSelect={(service) =>
+              changeRewardSelection(String(service.id), true)
+            }
+            onRemove={(service) =>
+              changeRewardSelection(String(service.id), false)
+            }
+            disabled={(service) =>
+              dateRestrictions.some(
+                (restriction) =>
+                  String(restriction.serviceId) === String(service.id),
+              ) || selectedRewardCount >= rewardLimit
+            }
+            selectedContent={(service) => (
+              <>
+                <b>{service.name}</b> · ₹{Number(service.price).toFixed(2)}{" "}
+                <b className="text-olive">FREE</b>
+              </>
+            )}
+          />
+          <p className="text-xs text-soft">
+            Selected {selectedRewardCount} of {rewardLimit} allowed.
+          </p>
+        </>
+      ) : (
+        <p className="text-sm">
+          This existing BOGO offer applies its configured reward automatically.
+        </p>
+      )}
+    </section>
+  );
   if (!shop) return <div className="fade">Shop is no longer available.</div>;
 
   const closure = getTemporaryClosure(shop);
@@ -424,7 +577,84 @@ export default function Booking() {
               }}
             />
           </label>
-          {publicOffers.length > 0 && <section className="border border-khaki p-4 space-y-2"><p className="label">Available offers</p>{publicOffers.map((offer) => { const rewardIds = offer.rewardServiceIds?.length ? offer.rewardServiceIds : offer.rewardServiceId ? [offer.rewardServiceId] : []; const dayNames = (offer.happyHourDays || []).map((day) => WEEKDAY_NAMES[day]).filter(Boolean); return <div key={offer.id} className={`text-sm ${offer.newCustomerOnly && offer.customerEligible === false ? "opacity-60" : ""}`} aria-disabled={offer.newCustomerOnly && offer.customerEligible === false}><b>{offer.title}</b>{offer.offerType === "bogo" ? <p>Buy {offer.serviceIds.map((serviceId) => `${offer.requiredQuantities?.[serviceId] || 1} × ${shop.servicesList.find((service) => String(service.id) === String(serviceId))?.name || "service"}`).join(" + ")} · {offer.rewardSelectionEnabled ? `Choose up to ${offer.maxRewardCount || 1} free reward(s): ${rewardIds.map((rewardId) => shop.servicesList.find((service) => String(service.id) === String(rewardId))?.name || "reward service").join(", ")}` : `Get ${offer.freeQuantity} × ${shop.servicesList.find((service) => String(service.id) === String(offer.rewardServiceId))?.name || "reward service"} free`}</p> : <p>{offer.discountType === "percentage" ? `${offer.discountValue}% off` : `₹${Number(offer.discountValue).toFixed(2)} off`} {offer.promoCode ? `· Code ${offer.promoCode}` : "· Automatically applied when eligible"}</p>}{offer.happyHourEnabled && <p className="text-brass">Happy Hour · {offer.offerType === "bogo" ? "BOGO reward" : offer.discountType === "percentage" ? `${offer.discountValue}% off` : `₹${Number(offer.discountValue).toFixed(2)} off`} available {formatOfferTime(offer.happyHourStartTime)}–{formatOfferTime(offer.happyHourEndTime)}{dayNames.length ? ` on ${dayNames.join(", ")}` : " every day"} (shop local time; end time excluded).</p>}{offer.newCustomerOnly && <p className={offer.customerEligible ? "text-olive" : "text-soft"}>{offer.customerEligible ? "New-customer offer · You’re eligible before your first completed booking." : offer.eligibilityMessage || "New-customer offer is not currently available."}</p>}</div>; })}</section>}
+          {publicOffers.length > 0 && (
+            <section className="border border-khaki p-4 space-y-2">
+              <p className="label">Available offers</p>
+              {publicOffers.map((offer) => {
+                const rewardIds = offer.rewardServiceIds?.length
+                  ? offer.rewardServiceIds
+                  : offer.rewardServiceId
+                    ? [offer.rewardServiceId]
+                    : [];
+                const dayNames = (offer.happyHourDays || [])
+                  .map((day) => WEEKDAY_NAMES[day])
+                  .filter(Boolean);
+                return (
+                  <div
+                    key={offer.id}
+                    className={`text-sm ${offer.newCustomerOnly && offer.customerEligible === false ? "opacity-60" : ""}`}
+                    aria-disabled={
+                      offer.newCustomerOnly && offer.customerEligible === false
+                    }
+                  >
+                    <b>{offer.title}</b>
+                    {offer.offerType === "bogo" ? (
+                      <p>
+                        Buy{" "}
+                        {offer.serviceIds
+                          .map(
+                            (serviceId) =>
+                              `${offer.requiredQuantities?.[serviceId] || 1} × ${shop.servicesList.find((service) => String(service.id) === String(serviceId))?.name || "service"}`,
+                          )
+                          .join(" + ")}{" "}
+                        ·{" "}
+                        {offer.rewardSelectionEnabled
+                          ? `Choose up to ${offer.maxRewardCount || 1} free reward(s): ${rewardIds.map((rewardId) => shop.servicesList.find((service) => String(service.id) === String(rewardId))?.name || "reward service").join(", ")}`
+                          : `Get ${offer.freeQuantity} × ${shop.servicesList.find((service) => String(service.id) === String(offer.rewardServiceId))?.name || "reward service"} free`}
+                      </p>
+                    ) : (
+                      <p>
+                        {offer.discountType === "percentage"
+                          ? `${offer.discountValue}% off`
+                          : `₹${Number(offer.discountValue).toFixed(2)} off`}{" "}
+                        {offer.promoCode
+                          ? `· Code ${offer.promoCode}`
+                          : "· Automatically applied when eligible"}
+                      </p>
+                    )}
+                    {offer.happyHourEnabled && (
+                      <p className="text-brass">
+                        Happy Hour ·{" "}
+                        {offer.offerType === "bogo"
+                          ? "BOGO reward"
+                          : offer.discountType === "percentage"
+                            ? `${offer.discountValue}% off`
+                            : `₹${Number(offer.discountValue).toFixed(2)} off`}{" "}
+                        available {formatOfferTime(offer.happyHourStartTime)}–
+                        {formatOfferTime(offer.happyHourEndTime)}
+                        {dayNames.length
+                          ? ` on ${dayNames.join(", ")}`
+                          : " every day"}{" "}
+                        (shop local time; end time excluded).
+                      </p>
+                    )}
+                    {offer.newCustomerOnly && (
+                      <p
+                        className={
+                          offer.customerEligible ? "text-olive" : "text-soft"
+                        }
+                      >
+                        {offer.customerEligible
+                          ? "New-customer offer · You’re eligible before your first completed booking."
+                          : offer.eligibilityMessage ||
+                            "New-customer offer is not currently available."}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          )}
           {availabilityLoading && (
             <p className="text-sm text-coffee/70">
               Checking service availability...
@@ -436,7 +666,11 @@ export default function Booking() {
             bookingToday={bookingToday}
             scheduledTime={scheduledTime}
             shopQueues={shop.queues || {}}
-            setScheduledTime={(t) => { setScheduledTime(t); setQuote(null); setPaymentError(""); }}
+            setScheduledTime={(t) => {
+              setScheduledTime(t);
+              setQuote(null);
+              setPaymentError("");
+            }}
             setBookingDate={(d) => {
               setBookingDate(d);
               setDateRestrictions([]);
@@ -451,20 +685,97 @@ export default function Booking() {
               {availabilityError}
             </p>
           )}
-          <SearchableServiceSelector services={shop.servicesList} selectedIds={sids} label="Paid services" placeholder="Search or select a service..." noMatchesText="No matching services found." showSelected={false} onSelect={(service) => toggleService(service.id)} disabled={(service) => unavailableByService.has(service.id)} suggestionContent={(service) => <>{service.name}{unavailableByService.has(service.id) && <span className="block text-rose">Unavailable on {formatDateDisplay(bookingDate, true)}{unavailableByService.get(service.id)?.reason ? `: ${unavailableByService.get(service.id).reason}` : ""}</span>}</>} />
+          <SearchableServiceSelector
+            services={shop.servicesList}
+            selectedIds={sids}
+            label="Paid services"
+            placeholder="Search or select a service..."
+            noMatchesText="No matching services found."
+            showSelected={false}
+            onSelect={(service) => toggleService(service.id)}
+            disabled={(service) => unavailableByService.has(service.id)}
+            suggestionContent={(service) => (
+              <>
+                {service.name}
+                {unavailableByService.has(service.id) && (
+                  <span className="block text-rose">
+                    Unavailable on {formatDateDisplay(bookingDate, true)}
+                    {unavailableByService.get(service.id)?.reason
+                      ? `: ${unavailableByService.get(service.id).reason}`
+                      : ""}
+                  </span>
+                )}
+              </>
+            )}
+          />
 
           {selected.length > 0 && (
             <div className="border border-khaki p-4">
               <p className="label">Selected services</p>
               <div className="space-y-1 mt-2">
                 {selected.map((s) => (
-                  <div key={s.id} className="flex justify-between items-center gap-3 text-sm border-b last:border-0 border-khaki py-2">
-                    <span><b>{s.name}</b><span className="block text-xs text-soft">₹{s.price} · {s.duration} min</span></span>
-                    <button type="button" className="btn-ghost !px-2 !py-1" aria-label={`Remove ${s.name}`} onClick={() => toggleService(s.id)}><X size={15} /></button>
+                  <div
+                    key={s.id}
+                    className="flex justify-between items-center gap-3 text-sm border-b last:border-0 border-khaki py-2"
+                  >
+                    <span>
+                      <b>{s.name}</b>
+                      <span className="block text-xs text-soft">
+                        ₹{s.price} · {s.duration} min
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost !px-2 !py-1"
+                      aria-label={`Remove ${s.name}`}
+                      onClick={() => toggleService(s.id)}
+                    >
+                      <X size={15} />
+                    </button>
                   </div>
                 ))}
               </div>
-              <div className="space-y-1 mt-2">{selected.map((s) => <div key={`qty-${s.id}`} className="flex justify-between items-center text-xs"><span>{s.name}: {serviceQuantities[s.id] || 1} unit(s)</span><span className="flex gap-1"><button type="button" className="btn-ghost !px-2 !py-1" onClick={() => { setServiceQuantities((q) => ({ ...q, [s.id]: Math.max(1, (q[s.id] || 1) - 1) })); setQuote(null); }}>−</button><button type="button" className="btn-ghost !px-2 !py-1" disabled={(serviceQuantities[s.id] || 1) >= 20} onClick={() => { setServiceQuantities((q) => ({ ...q, [s.id]: (q[s.id] || 1) + 1 })); setQuote(null); }}>+</button></span></div>)}</div>
+              <div className="space-y-1 mt-2">
+                {selected.map((s) => (
+                  <div
+                    key={`qty-${s.id}`}
+                    className="flex justify-between items-center text-xs"
+                  >
+                    <span>
+                      {s.name}: {serviceQuantities[s.id] || 1} unit(s)
+                    </span>
+                    <span className="flex gap-1">
+                      <button
+                        type="button"
+                        className="btn-ghost !px-2 !py-1"
+                        onClick={() => {
+                          setServiceQuantities((q) => ({
+                            ...q,
+                            [s.id]: Math.max(1, (q[s.id] || 1) - 1),
+                          }));
+                          setQuote(null);
+                        }}
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost !px-2 !py-1"
+                        disabled={(serviceQuantities[s.id] || 1) >= 20}
+                        onClick={() => {
+                          setServiceQuantities((q) => ({
+                            ...q,
+                            [s.id]: (q[s.id] || 1) + 1,
+                          }));
+                          setQuote(null);
+                        }}
+                      >
+                        +
+                      </button>
+                    </span>
+                  </div>
+                ))}
+              </div>
               <div className="border-t border-khaki mt-3 pt-3 flex justify-between">
                 <b>Total</b>
                 <b>
@@ -479,9 +790,11 @@ export default function Booking() {
       {step === 1 && (
         <div className="space-y-3">
           {shopBarbers.length === 0 ? (
-            <p>{applicableBogoOffers.length
-              ? "No available barber can provide all selected services and the free reward service for this BOGO offer. Choose different services or ask the shop about availability."
-              : "No barber offers all selected services right now."}</p>
+            <p>
+              {applicableBogoOffers.length
+                ? "No available barber can provide all selected services and the free reward service for this BOGO offer. Choose different services or ask the shop about availability."
+                : "No barber offers all selected services right now."}
+            </p>
           ) : (
             shopBarbers.map((b) => {
               const off = b.status !== "Available";
@@ -531,7 +844,18 @@ export default function Booking() {
             k="Services"
             v={selected.map((s) => `${s.name} · ${s.duration} min`).join(", ")}
           />
-          {activeBogoOffer?.rewardSelectionEnabled && selectedRewardCount > 0 && <Row k="Free rewards" v={Object.entries(selectedRewards).map(([serviceId, quantity]) => `${shop.servicesList.find((service) => String(service.id) === serviceId)?.name || "Service"} × ${quantity} · FREE`).join(", ")} />}
+          {activeBogoOffer?.rewardSelectionEnabled &&
+            selectedRewardCount > 0 && (
+              <Row
+                k="Free rewards"
+                v={Object.entries(selectedRewards)
+                  .map(
+                    ([serviceId, quantity]) =>
+                      `${shop.servicesList.find((service) => String(service.id) === serviceId)?.name || "Service"} × ${quantity} · FREE`,
+                  )
+                  .join(", ")}
+              />
+            )}
           <Row k="Barber" v={barber.name} />
           <Row k="Booking date" v={formatDateDisplay(bookingDate, true)} />
           <Row
@@ -655,11 +979,60 @@ export default function Booking() {
       {step === 4 && (
         <div className="border border-khaki bg-card p-6 md:p-8">
           <div className="border border-khaki p-4 mb-5 space-y-2">
-            <label className="block"><span className="label">Promo code (optional)</span><input className="input mt-1 uppercase" maxLength={32} value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter offer code" /></label>
-            <div className="flex flex-wrap items-center gap-3"><button type="button" className="btn-ghost" disabled={quoteBusy} onClick={() => { const code = promoCode.trim().toUpperCase(); setAppliedPromoCode(code); setSelectedBogoOfferId(""); setRewardServiceQuantities({}); setQuote(null); if (code === appliedPromoCode) loadQuote(code); }}>Apply code</button><p className="text-xs text-soft">Eligible offers without a promo code are checked automatically.</p></div>
-            {activeBogoOffer?.rewardSelectionEnabled && appliedPromoCode && selectedRewardCount === 0 && <p className="text-sm text-amber-800" role="status">Go back to the Barber step to choose free rewards for this BOGO code, then continue to payment.</p>}
-            {quote?.scheme && <p className="text-sm text-olive" role="status">{quote.scheme.offerType === "bogo" ? `${quote.scheme.title}: Buy ${quote.scheme.requiredServices.map((item) => `${item.quantity} × ${item.name}`).join(" + ")} · Free rewards: ${(quote.scheme.rewardServices || []).map((item) => `${item.quantity} × ${item.name}`).join(", ")}.` : `${quote.scheme.title} is confirmed for this booking.`}</p>}
-            {(quote?.offerMessages || []).map((message, index) => <p key={`offer-message-${index}`} className="text-sm text-amber-800" role="status">{message}</p>)}
+            <label className="block">
+              <span className="label">Promo code (optional)</span>
+              <input
+                className="input mt-1 uppercase"
+                maxLength={32}
+                value={promoCode}
+                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                placeholder="Enter offer code"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={quoteBusy}
+                onClick={() => {
+                  const code = promoCode.trim().toUpperCase();
+                  setAppliedPromoCode(code);
+                  setSelectedBogoOfferId("");
+                  setRewardServiceQuantities({});
+                  setQuote(null);
+                  if (code === appliedPromoCode) loadQuote(code);
+                }}
+              >
+                Apply code
+              </button>
+              <p className="text-xs text-soft">
+                Eligible offers without a promo code are checked automatically.
+              </p>
+            </div>
+            {activeBogoOffer?.rewardSelectionEnabled &&
+              appliedPromoCode &&
+              selectedRewardCount === 0 && (
+                <p className="text-sm text-amber-800" role="status">
+                  Go back to the Barber step to choose free rewards for this
+                  BOGO code, then continue to payment.
+                </p>
+              )}
+            {quote?.scheme && (
+              <p className="text-sm text-olive" role="status">
+                {quote.scheme.offerType === "bogo"
+                  ? `${quote.scheme.title}: Buy ${quote.scheme.requiredServices.map((item) => `${item.quantity} × ${item.name}`).join(" + ")} · Free rewards: ${(quote.scheme.rewardServices || []).map((item) => `${item.quantity} × ${item.name}`).join(", ")}.`
+                  : `${quote.scheme.title} is confirmed for this booking.`}
+              </p>
+            )}
+            {(quote?.offerMessages || []).map((message, index) => (
+              <p
+                key={`offer-message-${index}`}
+                className="text-sm text-amber-800"
+                role="status"
+              >
+                {message}
+              </p>
+            ))}
           </div>
           {quoteBusy ? (
             <div className="py-12 text-center text-soft">
@@ -677,18 +1050,79 @@ export default function Booking() {
             </div>
           ) : quote ? (
             <div className="space-y-6">
-              <div className="border border-khaki p-4 space-y-1 text-sm" aria-label="Read-only booking summary">
+              <div
+                className="border border-khaki p-4 space-y-1 text-sm"
+                aria-label="Read-only booking summary"
+              >
                 <p className="label">Booking summary</p>
                 {selected.map((service) => {
                   const quantity = Number(serviceQuantities[service.id] || 1);
-                  return <div key={service.id} className="flex justify-between gap-3"><span>{service.name} × {quantity}</span><span>₹{(Number(service.price) * quantity).toFixed(2)}</span></div>;
+                  return (
+                    <div
+                      key={service.id}
+                      className="flex justify-between gap-3"
+                    >
+                      <span>
+                        {service.name} × {quantity}
+                      </span>
+                      <span>
+                        ₹{(Number(service.price) * quantity).toFixed(2)}
+                      </span>
+                    </div>
+                  );
                 })}
-                {Object.entries(quote.freeServiceQuantities || {}).map(([serviceId, quantity]) => {
-                  const service = shop.servicesList.find((item) => String(item.id) === serviceId);
-                  return service && <div key={`free-${serviceId}`} className="flex justify-between gap-3 text-olive"><span>{service.name} × {quantity} · FREE</span><span>₹0.00</span></div>;
-                })}
+                {Object.entries(quote.freeServiceQuantities || {}).map(
+                  ([serviceId, quantity]) => {
+                    const service = shop.servicesList.find(
+                      (item) => String(item.id) === serviceId,
+                    );
+                    return (
+                      service && (
+                        <div
+                          key={`free-${serviceId}`}
+                          className="flex justify-between gap-3 text-olive"
+                        >
+                          <span>
+                            {service.name} × {quantity} · FREE
+                          </span>
+                          <span>₹0.00</span>
+                        </div>
+                      )
+                    );
+                  },
+                )}
               </div>
-              {Number(quote.discountAmount) > 0 && <div className="border border-olive/30 bg-olive/10 p-4 space-y-1 text-sm"><div className="flex justify-between"><span>Original price</span><span>₹{Number(quote.originalAmount).toFixed(2)}</span></div><div className="flex justify-between"><span>{quote.scheme?.title || "Offer discount"}</span><span>−₹{Number(quote.discountAmount).toFixed(2)}</span></div>{Number(quote.amount) > Number(quote.originalAmount) - Number(quote.discountAmount) && <div className="flex justify-between"><span>UPI payment reference adjustment</span><span>+₹{(Number(quote.amount) - Number(quote.originalAmount) + Number(quote.discountAmount)).toFixed(2)}</span></div>}<div className="flex justify-between border-t border-olive/20 pt-2 font-medium"><span>Final payable amount</span><span>₹{Number(quote.amount).toFixed(2)}</span></div></div>}
+              {Number(quote.discountAmount) > 0 && (
+                <div className="border border-olive/30 bg-olive/10 p-4 space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span>Original price</span>
+                    <span>₹{Number(quote.originalAmount).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{quote.scheme?.title || "Offer discount"}</span>
+                    <span>−₹{Number(quote.discountAmount).toFixed(2)}</span>
+                  </div>
+                  {Number(quote.amount) >
+                    Number(quote.originalAmount) -
+                      Number(quote.discountAmount) && (
+                    <div className="flex justify-between">
+                      <span>UPI payment reference adjustment</span>
+                      <span>
+                        +₹
+                        {(
+                          Number(quote.amount) -
+                          Number(quote.originalAmount) +
+                          Number(quote.discountAmount)
+                        ).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t border-olive/20 pt-2 font-medium">
+                    <span>Final payable amount</span>
+                    <span>₹{Number(quote.amount).toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
               <div>
                 <p className="label">UPI payment</p>
                 <h2 className="font-serif text-5xl mt-2">
@@ -727,7 +1161,9 @@ export default function Booking() {
                 type="button"
                 className="btn w-full !py-4 text-lg"
                 disabled={
-                  submitBusy || promoCode.trim().toUpperCase() !== appliedPromoCode || (forWhom === "self" && !!activeSelfBooking)
+                  submitBusy ||
+                  promoCode.trim().toUpperCase() !== appliedPromoCode ||
+                  (forWhom === "self" && !!activeSelfBooking)
                 }
                 onClick={submitPayment}
               >
@@ -736,8 +1172,10 @@ export default function Booking() {
                     <span className="pay-spinner" />
                     Submitting...
                   </>
+                ) : promoCode.trim().toUpperCase() !== appliedPromoCode ? (
+                  "Apply the code to continue"
                 ) : (
-                  promoCode.trim().toUpperCase() !== appliedPromoCode ? "Apply the code to continue" : "I have paid"
+                  "I have paid"
                 )}
               </button>
 
@@ -807,10 +1245,21 @@ function fmt12(time) {
   return `${hour}:${String(m).padStart(2, "0")} ${period}`;
 }
 
-function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, shopQueues, setScheduledTime, setBookingDate }) {
+function SmartTimeSlotPicker({
+  shop,
+  bookingDate,
+  bookingToday,
+  scheduledTime,
+  shopQueues,
+  setScheduledTime,
+  setBookingDate,
+}) {
   const isToday = bookingDate === bookingToday();
   const minTime = isToday
-    ? new Date(Date.now() + 60 * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    ? new Date(Date.now() + 60 * 1000).toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
     : "00:00";
 
   // Total active queue across ALL barbers at this shop
@@ -818,7 +1267,11 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
     if (!shopQueues) return 0;
     const ACTIVE = ["Waiting", "Your Turn", "In Service"];
     return Object.values(shopQueues).reduce(
-      (sum, entries) => sum + (Array.isArray(entries) ? entries.filter((e) => ACTIVE.includes(e.status)).length : 0),
+      (sum, entries) =>
+        sum +
+        (Array.isArray(entries)
+          ? entries.filter((e) => ACTIVE.includes(e.status)).length
+          : 0),
       0,
     );
   }, [shopQueues]);
@@ -833,11 +1286,13 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
     const services = shop.servicesList || [];
 
     // Compute per-barber total ETA in minutes
-    const etaList = Object.values(shopQueues).map((entries) => {
-      const active = activeOf(entries || []);
-      if (!active.length) return 0;
-      return etaFor(services, entries, active.length);
-    }).filter((eta) => eta > 0);
+    const etaList = Object.values(shopQueues)
+      .map((entries) => {
+        const active = activeOf(entries || []);
+        if (!active.length) return 0;
+        return etaFor(services, entries, active.length);
+      })
+      .filter((eta) => eta > 0);
 
     // No one in queue – nothing to compute
     if (!etaList.length) return null;
@@ -846,8 +1301,11 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
     const minEtaMinutes = Math.min(...etaList);
 
     // Compute clock time: now + minEta
-    const nowIST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const freeMinutesTotal = nowIST.getHours() * 60 + nowIST.getMinutes() + minEtaMinutes;
+    const nowIST = new Date(
+      new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+    );
+    const freeMinutesTotal =
+      nowIST.getHours() * 60 + nowIST.getMinutes() + minEtaMinutes;
     const freeH = Math.floor(freeMinutesTotal / 60) % 24;
     const freeM = freeMinutesTotal % 60;
     const freeTime = `${String(freeH).padStart(2, "0")}:${String(freeM).padStart(2, "0")}`;
@@ -863,8 +1321,12 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
     const wd = JS_DAYS[jsDate.getDay()];
     const dayObj = sched[wd];
     if (!dayObj || dayObj.closed) return null;
-    const shifts = normalizeDayShifts(dayObj).sort((a, b) => a.open.localeCompare(b.open));
-    const withinShift = shifts.some((s) => freeTime >= s.open && freeTime < s.close);
+    const shifts = normalizeDayShifts(dayObj).sort((a, b) =>
+      a.open.localeCompare(b.open),
+    );
+    const withinShift = shifts.some(
+      (s) => freeTime >= s.open && freeTime < s.close,
+    );
     if (!withinShift) return null;
 
     return {
@@ -875,7 +1337,10 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
   }, [shop, shopQueues, bookingDate]);
 
   const suggestions = useMemo(
-    () => (scheduledTime ? getTimeSlotSuggestions(shop, bookingDate, scheduledTime) : null),
+    () =>
+      scheduledTime
+        ? getTimeSlotSuggestions(shop, bookingDate, scheduledTime)
+        : null,
     [shop, bookingDate, scheduledTime],
   );
 
@@ -888,10 +1353,13 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
     const wd = JS_DAYS[jsDate.getDay()];
     const dayObj = sched[wd];
     if (!dayObj || dayObj.closed) return [];
-    return normalizeDayShifts(dayObj).sort((a, b) => a.open.localeCompare(b.open));
+    return normalizeDayShifts(dayObj).sort((a, b) =>
+      a.open.localeCompare(b.open),
+    );
   }, [shop, bookingDate]);
 
-  const isOutside = suggestions && !suggestions.isInsideShift && !suggestions.dayIsClosed;
+  const isOutside =
+    suggestions && !suggestions.isInsideShift && !suggestions.dayIsClosed;
   const isDayClosed = suggestions?.dayIsClosed;
 
   return (
@@ -901,7 +1369,11 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
         <div className="flex gap-2 items-center mt-2">
           <input
             className={`input flex-1 ${
-              isOutside || isDayClosed ? "!border-rose" : scheduledTime ? "!border-olive" : ""
+              isOutside || isDayClosed
+                ? "!border-rose"
+                : scheduledTime
+                  ? "!border-olive"
+                  : ""
             }`}
             type="time"
             min={minTime}
@@ -920,11 +1392,16 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
           )}
         </div>
         {!scheduledTime && (
-          <span className="text-xs text-coffee/60">Leave blank to join the normal queue.</span>
+          <span className="text-xs text-coffee/60">
+            Leave blank to join the normal queue.
+          </span>
         )}
         {scheduledTime && todayShifts.length > 0 && (
           <span className="text-xs text-coffee/60">
-            Shop hours: {todayShifts.map((s) => `${fmt12(s.open)} – ${fmt12(s.close)}`).join(", ")}
+            Shop hours:{" "}
+            {todayShifts
+              .map((s) => `${fmt12(s.open)} – ${fmt12(s.close)}`)
+              .join(", ")}
           </span>
         )}
       </label>
@@ -941,7 +1418,10 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
 
           {todayShifts.length > 0 && (
             <p className="text-xs text-amber-700">
-              Open shifts: {todayShifts.map((s) => `${fmt12(s.open)} – ${fmt12(s.close)}`).join(" · ")}
+              Open shifts:{" "}
+              {todayShifts
+                .map((s) => `${fmt12(s.open)} – ${fmt12(s.close)}`)
+                .join(" · ")}
             </p>
           )}
 
@@ -979,7 +1459,9 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
               >
                 <span>🕐</span>
                 <span>Today ~{queueClearSuggestion.label} · Queue clears</span>
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">~{queueClearSuggestion.etaMinutes} min</span>
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">
+                  ~{queueClearSuggestion.etaMinutes} min
+                </span>
               </button>
             )}
 
@@ -994,13 +1476,22 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
                 }}
               >
                 <span>⬅️</span>
-                <span>Earlier ({suggestions.prevDay.dayName}): {suggestions.prevDay.label}</span>
+                <span>
+                  Earlier ({suggestions.prevDay.dayName}):{" "}
+                  {suggestions.prevDay.label}
+                </span>
                 {queueIsEmpty ? (
-                  <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">Queue empty</span>
+                  <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">
+                    Queue empty
+                  </span>
                 ) : queueClearSuggestion ? (
-                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">~{queueClearSuggestion.label} free today</span>
+                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">
+                    ~{queueClearSuggestion.label} free today
+                  </span>
                 ) : (
-                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">{totalActiveQueue} in queue</span>
+                  <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">
+                    {totalActiveQueue} in queue
+                  </span>
                 )}
               </button>
             )}
@@ -1016,20 +1507,33 @@ function SmartTimeSlotPicker({ shop, bookingDate, bookingToday, scheduledTime, s
                 }}
               >
                 <span>📅</span>
-                <span>Tomorrow ({suggestions.tomorrow.dayName}): {suggestions.tomorrow.label}</span>
+                <span>
+                  Tomorrow ({suggestions.tomorrow.dayName}):{" "}
+                  {suggestions.tomorrow.label}
+                </span>
                 {/* Tomorrow always starts fresh — but hint when queue clears today */}
                 {!queueIsEmpty && queueClearSuggestion ? (
                   <>
-                    <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">Fresh start</span>
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">or today ~{queueClearSuggestion.label}</span>
+                    <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">
+                      Fresh start
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">
+                      or today ~{queueClearSuggestion.label}
+                    </span>
                   </>
                 ) : !queueIsEmpty ? (
                   <>
-                    <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">Fresh start</span>
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">{totalActiveQueue} in queue now</span>
+                    <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">
+                      Fresh start
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[10px] font-semibold">
+                      {totalActiveQueue} in queue now
+                    </span>
                   </>
                 ) : (
-                  <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">Fresh start</span>
+                  <span className="ml-1 px-1.5 py-0.5 rounded bg-olive/20 text-olive text-[10px] font-semibold">
+                    Fresh start
+                  </span>
                 )}
               </button>
             )}
