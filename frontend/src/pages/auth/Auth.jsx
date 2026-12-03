@@ -204,7 +204,7 @@ export default function Auth({ mode }) {
 
   const passwordForm = (
     <form onSubmit={loginWithPassword} className="space-y-4 mt-6">
-      <input
+      <input name="emailAddress" aria-label="Email address"
         type="email"
         required
         pattern="^[A-Za-z0-9.!#$%&'+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
@@ -218,7 +218,7 @@ export default function Auth({ mode }) {
       />
 
       <div className="relative">
-        <input
+        <input name="password" aria-label="Password"
           type={showPwd["signin"] ? "text" : "password"}
           required
           value={password}
@@ -257,7 +257,7 @@ export default function Auth({ mode }) {
 
   const otpLoginForm = (
     <form onSubmit={sendOtp} className="space-y-4 mt-6">
-      <input
+      <input name="emailAddress" aria-label="Email address"
         type="email"
         required
         pattern="^[A-Za-z0-9.!#$%&'+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
@@ -291,7 +291,7 @@ export default function Auth({ mode }) {
 
   const createForm = (
     <form onSubmit={sendOtp} className="space-y-4 mt-6">
-      <input
+      <input name="fullName" aria-label="Full name"
         required
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -299,7 +299,7 @@ export default function Auth({ mode }) {
         className="input"
       />
 
-      <input
+      <input name="emailAddress" aria-label="Email address"
         type="email"
         required
         pattern="^[A-Za-z0-9.!#$%&'+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
@@ -313,7 +313,7 @@ export default function Auth({ mode }) {
       />
 
       <div className="relative">
-        <input
+        <input name="createPassword" aria-label="Create password (12-128 characters)"
           type={showPwd["create"] ? "text" : "password"}
           required
           minLength={12}
@@ -323,7 +323,7 @@ export default function Auth({ mode }) {
             setPassword(e.target.value);
             setErr("");
           }}
-          placeholder="Create password (min 8 characters)"
+          placeholder="Create password (12-128 characters)"
           className="input pr-10"
         />
         <PwdToggle name="create" />
@@ -364,7 +364,7 @@ export default function Auth({ mode }) {
           {mode === "reset" ? (
             <form onSubmit={submitReset} className="space-y-4 mt-6">
               <div className="relative">
-                <input
+                <input name="newPassword" aria-label="New password"
                   type={showPwd["new"] ? "text" : "password"}
                   required
                   minLength={12}
@@ -377,7 +377,7 @@ export default function Auth({ mode }) {
                 <PwdToggle name="new" />
               </div>
               <div className="relative">
-                <input
+                <input name="confirmPassword" aria-label="Confirm password"
                   type={showPwd["confirm"] ? "text" : "password"}
                   required
                   placeholder="Confirm password"
@@ -434,7 +434,7 @@ export default function Auth({ mode }) {
             </>
           ) : step === "form" ? (
             <form onSubmit={sendOtp} className="space-y-4 mt-6">
-              <input
+              <input name="emailAddress" aria-label="Email address"
                 type="email"
                 required
                 value={email}
@@ -456,7 +456,7 @@ export default function Auth({ mode }) {
                 We sent a 6-digit code to {email}.
               </p>
 
-              <input
+              <input name="enterCode" aria-label="Enter code"
                 inputMode="numeric"
                 maxLength={6}
                 value={otp}

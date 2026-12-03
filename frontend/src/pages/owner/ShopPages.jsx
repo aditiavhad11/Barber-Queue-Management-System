@@ -255,7 +255,7 @@ export function Details() {
         ].map(([k, l]) => (
           <label key={k} className="block text-sm">
             {l}
-            <input
+            <input name="k"
               className="input"
               value={x.d[k]}
               onChange={(e) => x.set(k, e.target.value)}
@@ -264,7 +264,7 @@ export function Details() {
         ))}
         <label className="block text-sm">
           Description
-          <textarea
+          <textarea name="description"
             rows={3}
             className="input"
             value={x.d.description}
@@ -470,7 +470,7 @@ export function Policies() {
         {Object.keys(x.d.policy).map((k) => (
           <label key={k} className="block text-sm">
             {k} policy
-            <textarea
+            <textarea name="k"
               rows={2}
               className="input"
               value={x.d.policy[k]}

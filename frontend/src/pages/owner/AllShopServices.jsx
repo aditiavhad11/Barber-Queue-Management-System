@@ -97,7 +97,7 @@ export default function AllShopServices() {
             <p className="label">SHOP SCOPE</p>
             <h2 className="font-serif text-2xl mt-1">Service catalogue</h2>
           </div>
-          <select
+          <select name="scope" aria-label="Scope"
             className="input md:w-72"
             value={scope}
             onChange={(e) => setScope(e.target.value)}
@@ -193,13 +193,13 @@ export default function AllShopServices() {
                 duplicated.
               </p>
             </div>
-            <input
+            <input name="serviceName" aria-label="Service name"
               className="input"
               placeholder="Service name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
-            <input
+            <input name="price" max="100000" aria-label="Price (₹)"
               className="input"
               type="number"
               min="0"
@@ -216,7 +216,7 @@ export default function AllShopServices() {
                 })
               }
             />
-            <input
+            <input name="durationMinutes" max="600" aria-label="Duration (minutes)"
               className="input"
               type="number"
               min="1"

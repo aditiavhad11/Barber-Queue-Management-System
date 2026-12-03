@@ -63,7 +63,7 @@ export default function LocationPicker({
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <input
+        <input name="shopAddress" aria-label="Shop address"
           className="input"
           placeholder="Shop address"
           value={address}
@@ -126,7 +126,7 @@ export default function LocationPicker({
             <div className="grid md:grid-cols-2 gap-3 mt-2">
               <label className="text-sm">
                 Latitude
-                <input
+                <input name="lat" min="-90" max="90" step="any"
                   type="number"
                   step="0.0000001"
                   className="input"
@@ -136,7 +136,7 @@ export default function LocationPicker({
               </label>
               <label className="text-sm">
                 Longitude
-                <input
+                <input name="lng" min="-180" max="180" step="any"
                   type="number"
                   step="0.0000001"
                   className="input"

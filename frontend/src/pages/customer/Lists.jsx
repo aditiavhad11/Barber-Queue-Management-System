@@ -374,24 +374,6 @@ export const Notifications = () => {
     </div>
   );
 };
-export const Profile = () => {
-  const { customer } = useOwner();
-  return (
-    <div className="fade max-w-lg">
-      <h1 className="text-5xl mb-6">Profile</h1>
-      <div className="space-y-4">
-        <input className="input" defaultValue={customer?.name || ""} />
-        <input
-          className="input"
-          defaultValue={customer?.email || ""}
-          disabled
-        />
-        <input className="input" placeholder="Mobile number (for bookings)" />
-        <button className="btn">Save</button>
-      </div>
-    </div>
-  );
-};
 export const Settings = () => (
   <div className="fade">
     <h1 className="text-5xl mb-4">Settings</h1>

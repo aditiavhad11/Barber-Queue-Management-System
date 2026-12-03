@@ -136,3 +136,57 @@ export const saveUpiSettingsSchema = z.object({
   upiId: upiIdSchema,
   upiName: z.string().trim().max(100).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Profile & Admin Schemas
+// ---------------------------------------------------------------------------
+
+export const updateProfileSchema = z.object({
+  name: z.string().trim().regex(PATTERNS.NAME, "Enter a valid name (2 to 60 letters).").optional(),
+  // An empty string clears the phone number.
+  phone: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || PATTERNS.PHONE_WITH_PREFIX.test(v.replace(/[\s-]/g, "")), "Enter a valid 10-digit mobile number.")
+    .optional(),
+});
+
+const subjectField = z
+  .string()
+  .trim()
+  .min(3, "Subject must be at least 3 characters.")
+  .max(150, "Subject must be at most 150 characters.");
+const bodyField = z
+  .string()
+  .trim()
+  .min(5, "Message must be at least 5 characters.")
+  .max(3000, "Message must be at most 3000 characters.");
+
+export const adminMessageSchema = z
+  .object({
+    audience: z.enum(["user", "all_customers", "all_owners"], { message: "Choose who should receive the message." }),
+    recipientId: z.string().trim().min(1).optional(),
+    subject: subjectField,
+    body: bodyField,
+    inApp: z.boolean().optional().default(true),
+    sendEmail: z.boolean().optional().default(true),
+  })
+  .refine((d) => d.audience !== "user" || Boolean(d.recipientId), {
+    message: "Choose a recipient.",
+    path: ["recipientId"],
+  })
+  .refine((d) => d.inApp || d.sendEmail, {
+    message: "Choose in-app message, email, or both.",
+    path: ["inApp"],
+  });
+
+export const complaintEmailSchema = z.object({
+  subject: subjectField,
+  body: bodyField,
+  aiGenerated: z.boolean().optional().default(false),
+});
+
+export const suspendShopSchema = z.object({
+  mode: z.enum(["temp5", "temp10", "permanent"], { message: "Choose 5 days, 10 days or permanent." }),
+  reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(255),
+});

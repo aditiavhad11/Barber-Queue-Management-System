@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { pool } from "../config/db.js";
 import { sendOtpEmail, emailConfigured } from "../config/mail.js";
+import { sendInBackground } from "../services/mailService.js";
 import {
   canVerifyOtpHash,
   createAccessToken,
@@ -121,16 +122,9 @@ export async function requestOtp({
     return { ok: true };
   }
 
-  try {
-    await sendOtpEmail(clean, code);
-  } catch (e) {
-    await pool.query("DELETE FROM otp_codes WHERE email=?", [clean]);
-    console.error("OTP email failed:", e.message);
-    throw new Error(
-      "Could not send the OTP email. Check the EMAIL_* settings (Gmail needs an App Password). " +
-        (e.code ? `[${e.code}]` : ""),
-    );
-  }
+  // Sent in the background: the request returns immediately, so signing in never
+  // waits on SMTP (and response time no longer reveals whether an account exists).
+  sendInBackground(() => sendOtpEmail(clean, code), { label: "OTP email" });
   return { ok: true };
 }
 

@@ -102,8 +102,14 @@ export const isValidExperience = (val) =>
 export const isValidRating = (val) =>
   PATTERNS.RATING.test(String(val ?? "").trim());
 
-export const isValidDate = (val) =>
-  PATTERNS.DATE.test(String(val || "").trim());
+// A real calendar date: rejects 2026-02-31 as well as badly formatted text.
+export const isValidDate = (val) => {
+  const text = String(val || "").trim();
+  if (!PATTERNS.DATE.test(text)) return false;
+  const [y, m, d] = text.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+};
 
 export const isValidTime = (val) =>
   PATTERNS.TIME.test(String(val || "").trim());

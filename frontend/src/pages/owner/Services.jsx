@@ -181,13 +181,13 @@ export default function Services() {
             </button>
           }
         >
-          <input
+          <input name="name" aria-label="Name"
             className="input"
             placeholder="Name"
             value={edit.name}
             onChange={(e) => setEdit({ ...edit, name: e.target.value })}
           />
-          <input
+          <input name="price" max="100000" aria-label="Price (₹)"
             className="input"
             type="number"
             min="0"
@@ -204,7 +204,7 @@ export default function Services() {
               })
             }
           />
-          <input
+          <input name="durationMin" max="600" aria-label="Duration (min)"
             className="input"
             type="number"
             min="1"
@@ -231,8 +231,8 @@ export default function Services() {
           actions={<button className="btn" disabled={availabilityBusy} onClick={saveAvailability}>{availabilityBusy ? "Saving..." : "Save date"}</button>}
         >
           <div className="space-y-3">
-            <input className="input" type="date" value={availabilityDate} onChange={(e) => setAvailabilityDate(e.target.value)} />
-            <input className="input" placeholder="Optional reason" maxLength={255} value={availabilityReason} onChange={(e) => setAvailabilityReason(e.target.value)} />
+            <input name="availabilityDate" min={new Date().toLocaleDateString("en-CA")} aria-label="Availability date" className="input" type="date" value={availabilityDate} onChange={(e) => setAvailabilityDate(e.target.value)} />
+            <input name="optionalReason" aria-label="Optional reason" className="input" placeholder="Optional reason" maxLength={255} value={availabilityReason} onChange={(e) => setAvailabilityReason(e.target.value)} />
             {availabilityMessage && <p className="text-sm text-olive" role="status">{availabilityMessage}</p>}
             {availabilityError && <p className="text-sm text-rose" role="alert">{availabilityError}</p>}
             <div className="border-t border-khaki pt-3">

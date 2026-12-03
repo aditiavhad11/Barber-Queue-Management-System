@@ -56,7 +56,7 @@ export default function ShopAuth() {
             Sign in as a shop manager, assigned co-owner, or using shop credentials to manage this branch's operations.
           </p>
           <form onSubmit={submit} className="space-y-4">
-            <input
+            <input name="shopOrCoOwnerEmail" aria-label="Shop or Co-Owner email"
               className="input"
               type="email"
               required
@@ -65,7 +65,7 @@ export default function ShopAuth() {
               onChange={(e) => setEmail(e.target.value)}
             />
             <div className="relative">
-              <input
+              <input name="password" aria-label="Password"
                 className="input pr-10"
                 type={showPwd ? "text" : "password"}
                 required

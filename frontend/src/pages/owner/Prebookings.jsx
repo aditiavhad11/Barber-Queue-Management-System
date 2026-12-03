@@ -75,7 +75,7 @@ export default function Prebookings() {
       <div className="flex flex-wrap items-end gap-4 mb-8">
         <label className="block">
           <span className="label">Filter by booking date</span>
-          <input
+          <input name="date"
             className="input mt-2"
             type="date"
             value={date}
@@ -99,7 +99,7 @@ export default function Prebookings() {
         </label>
         <label className="block">
           <span className="label">Customers per page</span>
-          <select
+          <select name="pageSize"
             className="input mt-2"
             value={pageSize}
             onChange={(event) => {
