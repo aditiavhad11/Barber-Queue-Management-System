@@ -676,63 +676,81 @@ export default function CreateShop() {
         <div className="space-y-2">
           {svc.map((s, i) => (
             <div key={s.id} className="service-row">
-              <input
-                className="input"
-                placeholder="Service"
-                value={s.name}
-                onChange={(e) => {
-                  const next = svc.map((x, j) =>
-                    j === i ? { ...x, name: e.target.value } : x,
-                  );
-                  setSvc(next);
-                }}
-              />
-              <input
-                className="input"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="₹"
-                value={s.price}
-                onChange={(e) =>
-                  setSvc(
-                    svc.map((x, j) =>
-                      j === i
-                        ? {
-                            ...x,
-                            price:
-                              e.target.value === ""
-                                ? ""
-                                : Math.max(0, Number(e.target.value)),
-                          }
-                        : x,
-                    ),
-                  )
-                }
-              />
-              <input
-                className="input"
-                type="number"
-                min="1"
-                step="1"
-                placeholder="min"
-                value={s.duration}
-                onChange={(e) =>
-                  setSvc(
-                    svc.map((x, j) =>
-                      j === i
-                        ? {
-                            ...x,
-                            duration:
-                              e.target.value === ""
-                                ? ""
-                                : Math.max(1, Number(e.target.value)),
-                          }
-                        : x,
-                    ),
-                  )
-                }
-              />
+              <div className="min-w-0">
+                <span className="mb-1 block text-xs text-coffee/70">
+                  Service
+                </span>
+                <input
+                  className="input"
+                  aria-label="Service name"
+                  placeholder=""
+                  value={s.name}
+                  onChange={(e) => {
+                    const next = svc.map((x, j) =>
+                      j === i ? { ...x, name: e.target.value } : x,
+                    );
+                    setSvc(next);
+                  }}
+                />
+              </div>
+              <div className="relative min-w-0">
+                <span className="mb-1 block text-xs text-coffee/70">
+                  Price (₹)
+                </span>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  aria-label="Price in rupees"
+                  placeholder=""
+                  value={s.price}
+                  onChange={(e) =>
+                    setSvc(
+                      svc.map((x, j) =>
+                        j === i
+                          ? {
+                              ...x,
+                              price:
+                                e.target.value === ""
+                                  ? ""
+                                  : Math.max(0, Number(e.target.value)),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              </div>
+              <div className="relative min-w-0">
+                <span className="mb-1 block text-xs text-coffee/70">
+                  Duration (min)
+                </span>
+                <input
+                  className="input"
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Duration in minutes"
+                  placeholder=""
+                  value={s.duration}
+                  onChange={(e) =>
+                    setSvc(
+                      svc.map((x, j) =>
+                        j === i
+                          ? {
+                              ...x,
+                              duration:
+                                e.target.value === ""
+                                  ? ""
+                                  : Math.max(1, Number(e.target.value)),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              </div>
               <button
                 type="button"
                 aria-label="Remove service"
