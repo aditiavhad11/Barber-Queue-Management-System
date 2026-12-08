@@ -27,7 +27,7 @@ import { to12Hour, from12Hour } from "../../utils/time";
 import { notifyError } from "../../utils/toast";
 import { isValidShopName, isValidPhone } from "../../utils/validators";
 const SaveBar = ({ dirty, onSave, onCancel, saved }) => (
-  <div className="flex items-center gap-3 mt-6">
+  <div className="flex flex-wrap items-center gap-3 mt-4">
     <button className="btn" disabled={!dirty} onClick={onSave}>
       Save changes
     </button>
@@ -100,7 +100,7 @@ export function Overview() {
         <img
           src={prim.url}
           alt=""
-          className="w-full aspect-[21/9] object-cover rounded-md border border-khaki"
+          className="w-full aspect-[21/7] object-cover rounded-md border border-khaki"
         />
       )}
       <div className="flex flex-wrap items-start justify-between gap-3 mt-5">
@@ -130,12 +130,9 @@ export function Overview() {
         )}
       </div>
       <p className="text-xs text-coffee/60 mt-2">
-        Shop open/closed is separate from each barber's availability and each
-        service's enabled state.
-      </p>
-      <p className="text-xs text-coffee/60 mt-1">
-        Regular hours are {shop.hours.open} - {shop.hours.close}. You can
-        manually open or close the shop whenever operations require it.
+        Regular hours are {shop.hours.open} - {shop.hours.close}; you can
+        manually open or close the shop when needed. Shop status is separate
+        from each barber's availability and each service's enabled state.
       </p>
 
       {shop.status === "approved" && (
@@ -151,7 +148,7 @@ export function Overview() {
         />
       )}
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5 mt-6 items-stretch">
+      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 items-stretch">
         <div className="ov-card">
           <div className="label mb-3">Barbers</div>
           <div className="font-serif text-5xl">{barbers.length}</div>
@@ -247,13 +244,12 @@ export function Details() {
   return (
     <>
       <PageHead title="Shop details" sub="Changes only apply when you save." />
-      <div className="max-w-xl space-y-3">
+      <div className="owner-compact-form max-w-3xl grid gap-4 md:grid-cols-2">
         {[
           ["name", "Shop name"],
           ["contact", "Contact number"],
-          ["address", "Address"],
         ].map(([k, l]) => (
-          <label key={k} className="block text-sm">
+          <label key={k} className="owner-compact-field">
             {l}
             <input
               className="input"
@@ -262,7 +258,15 @@ export function Details() {
             />
           </label>
         ))}
-        <label className="block text-sm">
+        <label className="owner-compact-field md:col-span-2">
+          Address
+          <input
+            className="input"
+            value={x.d.address}
+            onChange={(e) => x.set("address", e.target.value)}
+          />
+        </label>
+        <label className="owner-compact-field md:col-span-2">
           Description
           <textarea
             rows={3}
@@ -271,26 +275,28 @@ export function Details() {
             onChange={(e) => x.set("description", e.target.value)}
           />
         </label>
-        <SaveBar
-          dirty={x.dirty}
-          onSave={() => {
-            if (!x.d.name?.trim() || !isValidShopName(x.d.name)) {
-              notifyError("Enter a valid shop name (2 to 100 characters).");
-              return;
-            }
-            if (!x.d.contact?.trim() || !isValidPhone(x.d.contact)) {
-              notifyError("Enter a valid 10-digit Indian contact number.");
-              return;
-            }
-            if (!x.d.address?.trim()) {
-              notifyError("Address is required.");
-              return;
-            }
-            x.save();
-          }}
-          onCancel={x.cancel}
-          saved={x.saved}
-        />
+        <div className="md:col-span-2">
+          <SaveBar
+            dirty={x.dirty}
+            onSave={() => {
+              if (!x.d.name?.trim() || !isValidShopName(x.d.name)) {
+                notifyError("Enter a valid shop name (2 to 100 characters).");
+                return;
+              }
+              if (!x.d.contact?.trim() || !isValidPhone(x.d.contact)) {
+                notifyError("Enter a valid 10-digit Indian contact number.");
+                return;
+              }
+              if (!x.d.address?.trim()) {
+                notifyError("Address is required.");
+                return;
+              }
+              x.save();
+            }}
+            onCancel={x.cancel}
+            saved={x.saved}
+          />
+        </div>
       </div>
     </>
   );
@@ -466,9 +472,9 @@ export function Policies() {
         title="Shop policies"
         sub="Customers must accept these before paying."
       />
-      <div className="max-w-xl space-y-3">
+      <div className="owner-compact-form max-w-4xl grid gap-4 md:grid-cols-2">
         {Object.keys(x.d.policy).map((k) => (
-          <label key={k} className="block text-sm">
+          <label key={k} className="owner-compact-field">
             {k} policy
             <textarea
               rows={2}
@@ -480,15 +486,19 @@ export function Policies() {
             />
           </label>
         ))}
-        {empty && <p className="text-sm text-rose">All policies need text.</p>}
-        <SaveBar
-          dirty={x.dirty && !empty}
-          onSave={x.save}
-          onCancel={x.cancel}
-          saved={x.saved}
-        />
+        <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
+          {empty && (
+            <p className="text-sm text-rose">All policies need text.</p>
+          )}
+          <SaveBar
+            dirty={x.dirty && !empty}
+            onSave={x.save}
+            onCancel={x.cancel}
+            saved={x.saved}
+          />
+        </div>
         {sessionRole === "owner" && mine.length > 1 && (
-          <div className="pt-4 border-t border-khaki">
+          <div className="md:col-span-2 pt-4 border-t border-khaki">
             <button
               type="button"
               className="btn-ghost"

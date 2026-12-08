@@ -65,27 +65,66 @@ option {
 }
 
 @layer components {
+  .create-shop-form {
+    @apply mx-auto w-full max-w-4xl;
+  }
+  .create-header > div {
+    @apply mb-5;
+  }
+  .create-header h1 {
+    @apply text-4xl md:text-5xl;
+  }
+  .create-kicker {
+    @apply inline-flex items-center gap-2 mb-2 text-[11px] font-semibold tracking-[.22em] text-gold;
+  }
   .create-shop-form .create-intro {
-    @apply border border-khaki bg-card p-5 md:p-6 rounded-md mb-2;
+    @apply flex items-center gap-3 border-l-4 border-brass bg-card p-4 md:p-5 rounded-xl mb-2 shadow-sm;
+  }
+  .create-intro-icon {
+    @apply grid place-items-center w-11 h-11 shrink-0 rounded-full bg-brass/10 text-gold;
+  }
+  .create-field-label {
+    @apply flex items-center justify-between gap-3 mb-2 text-sm font-medium text-coffee;
+  }
+  .create-field-label span {
+    @apply text-[10px] font-normal uppercase tracking-[.12em] text-soft;
+  }
+  .create-shop-form .input {
+    @apply rounded-lg border-khaki/80 bg-field/80 transition duration-200 focus:border-brass focus:ring-4 focus:ring-brass/10;
+  }
+  .create-shop-form .create-section-heading {
+    @apply flex items-center gap-3 mt-8 mb-3 pt-5 border-t border-khaki/70 text-2xl md:text-3xl;
+  }
+  .create-shop-form .create-section-number {
+    @apply inline-flex items-center justify-center w-9 h-9 rounded-lg bg-brass/10 text-xs font-semibold tracking-wider text-gold ring-1 ring-brass/20;
   }
   .create-shop-form .create-card {
-    @apply bg-card rounded-md p-5 md:p-6;
+    @apply bg-card border border-khaki/70 rounded-xl p-4 md:p-5 shadow-sm;
   }
   .create-shop-form .service-row {
-    @apply grid grid-cols-[minmax(0,1fr)_90px_90px_auto] gap-2 items-center p-2 border border-khaki rounded bg-field;
+    @apply grid grid-cols-[minmax(0,1fr)_100px_110px_auto] gap-2 items-center p-2 border border-khaki/70 rounded-xl bg-field;
   }
   .create-shop-form .service-row .input {
-    @apply py-2.5;
+    @apply py-2;
   }
-  .create-shop-form h2 {
-    @apply flex items-center gap-3;
+  .create-shop-form .create-submit {
+    @apply mt-6 min-w-52 rounded-lg px-8 py-3 shadow-md shadow-brass/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg;
   }
-  .create-shop-form h2 > span {
-    @apply inline-flex items-center justify-center w-10 h-10 rounded bg-brass/15 text-base text-gold-light;
+  .owner-compact-field {
+    @apply block rounded-lg border border-khaki/70 bg-card p-4 text-sm text-coffee;
+  }
+  .owner-compact-field .input {
+    @apply mt-2 py-2.5;
   }
   @media (max-width: 640px) {
+    .create-shop-form .create-intro {
+      @apply items-start;
+    }
+    .create-shop-form .create-section-heading {
+      @apply mt-7 pt-4 text-2xl;
+    }
     .create-shop-form .service-row {
-      @apply grid-cols-[minmax(0,1fr)_1fr_auto];
+      @apply grid-cols-[minmax(0,1fr)_1fr_auto] gap-2;
     }
     .create-shop-form .service-row .input:nth-child(2) {
       grid-column: span 1;
