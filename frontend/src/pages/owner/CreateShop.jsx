@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
+  Store,
 } from "lucide-react";
 import { useOwner } from "../../hooks/useOwnerStore";
 import { PageHead } from "../../components/common/ui";
@@ -319,38 +320,58 @@ export default function CreateShop() {
   const Err = ({ k }) =>
     errs[k] ? <p className="text-sm text-rose mt-1">{errs[k]}</p> : null;
   const H = ({ n, t }) => (
-    <h2 className="text-3xl mt-10 mb-3 pt-6 border-t border-khaki">
-      <span className="text-gold">{n}</span> {t}
+    <h2 className="create-section-heading">
+      <span className="create-section-number">{n}</span>
+      <span>{t}</span>
     </h2>
   );
   return (
-    <form onSubmit={submit} noValidate className="create-shop-form max-w-3xl">
-      <PageHead
-        title="Create your shop"
-        sub="Everything marked required must be filled before you can submit."
-      />
-      <div className="create-intro">
-        <p className="label">OWNER WORKSPACE</p>
-        <p className="text-sm text-coffee/70 mt-2">
-          Build your shop profile once. Admin will review the complete
-          submission before it becomes visible to customers.
+    <form onSubmit={submit} noValidate className="create-shop-form">
+      <div className="create-header">
+        <p className="create-kicker">
+          <Store size={15} />
+          SHOP OWNER WORKSPACE
         </p>
+        <PageHead
+          title="Create your shop"
+          sub="Everything marked required must be filled before you can submit."
+        />
+      </div>
+      <div className="create-intro">
+        <span className="create-intro-icon">
+          <ShieldCheck size={21} />
+        </span>
+        <div>
+          <p className="label">A polished profile, ready for review</p>
+          <p className="text-sm text-coffee/70 mt-2">
+            Build your shop profile once. Admin will review the complete
+            submission before it becomes visible to customers.
+          </p>
+        </div>
       </div>
       <H n="01" t="Basics" />
-      <div className="create-card space-y-3">
+      <div className="create-card grid gap-5 md:grid-cols-2">
         <div>
+          <label className="create-field-label" htmlFor="shop-name">
+            Shop name <span>Required</span>
+          </label>
           <input
+            id="shop-name"
             className="input"
-            placeholder="Shop name"
+            placeholder="e.g. The Modern Barber"
             value={f.name}
             onChange={(e) => set("name", e.target.value)}
           />
           <Err k="name" />
         </div>
         <div>
+          <label className="create-field-label" htmlFor="shop-contact">
+            Contact number <span>Required · 10 digits</span>
+          </label>
           <input
+            id="shop-contact"
             className="input"
-            placeholder="Shop contact number (10 digits)"
+            placeholder="e.g. 98765 43210"
             value={f.contact}
             inputMode="numeric"
             maxLength={10}
@@ -358,15 +379,21 @@ export default function CreateShop() {
           />
           <Err k="contact" />
         </div>
-        <textarea
-          className="input"
-          rows={2}
-          placeholder="Short description (optional)"
-          value={f.description}
-          onChange={(e) => set("description", e.target.value)}
-        />
+        <div className="md:col-span-2">
+          <label className="create-field-label" htmlFor="shop-description">
+            Short description <span>Optional</span>
+          </label>
+          <textarea
+            id="shop-description"
+            className="input"
+            rows={3}
+            placeholder="Tell customers what makes your shop special"
+            value={f.description}
+            onChange={(e) => set("description", e.target.value)}
+          />
+        </div>
       </div>
-      <H n="03" t="Address and location" />
+      <H n="02" t="Address and location" />
       <div className="create-card">
         <LocationPicker
           address={f.address}
@@ -376,7 +403,7 @@ export default function CreateShop() {
           error={errs.address || errs.loc}
         />
       </div>
-      <H n="04" t="Photos" />
+      <H n="03" t="Photos" />
       <div className="create-card">
         <PhotoUploader
           photos={photos}
@@ -384,7 +411,7 @@ export default function CreateShop() {
           error={errs.photos}
         />
       </div>
-      <H n="05" t="Hours and team" />
+      <H n="04" t="Hours and team" />
       <div className="create-card">
         <WeeklyHours
           schedule={schedule}
@@ -671,7 +698,7 @@ export default function CreateShop() {
           <Err k="queueLimit" />
         </div>
       </div>
-      <H n="06" t="Services" />
+      <H n="05" t="Services" />
       <div className="create-card space-y-3">
         <div className="space-y-2">
           {svc.map((s, i) => (
@@ -785,7 +812,7 @@ export default function CreateShop() {
           <Err k="svc" />
         </div>
       </div>
-      <H n="07" t="Payment setup" />
+      <H n="06" t="Payment setup" />
       <div className="create-card space-y-3">
         <p className="text-sm text-coffee/70">
           After your shop is approved, upload your original UPI QR image from
@@ -793,8 +820,8 @@ export default function CreateShop() {
           submitting a payment.
         </p>
       </div>
-      <H n="08" t="Shop policies" />
-      <div className="create-card space-y-3">
+      <H n="07" t="Shop policies" />
+      <div className="create-card grid gap-4 md:grid-cols-2">
         {POLICIES.map((p) => (
           <label key={p} className="block text-sm">
             {p} policy
@@ -806,9 +833,11 @@ export default function CreateShop() {
             />
           </label>
         ))}
-        <Err k="pol" />
+        <div className="md:col-span-2">
+          <Err k="pol" />
+        </div>
       </div>
-      <H n="09" t="Shop Co-Owner / Manager (Optional)" />
+      <H n="08" t="Shop Co-Owner / Manager (Optional)" />
       <div className="create-card space-y-4">
         <div className="flex items-start justify-between gap-4 p-4 rounded-md border border-khaki bg-card/40">
           <div>
@@ -1008,7 +1037,11 @@ export default function CreateShop() {
           </div>
         )}
       </div>
-      <button type="submit" className="btn mt-10" disabled={saving}>
+      <button
+        type="submit"
+        className="btn create-submit mt-10"
+        disabled={saving}
+      >
         {saving ? "Submitting..." : "Submit for approval"}
       </button>
     </form>

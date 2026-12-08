@@ -51,27 +51,31 @@ export default function Dashboard() {
     );
   if (!shop)
     return (
-      <>
-        <PageHead
-          title="Welcome"
-          sub="Your account does not have a shop yet."
-        />
-        <div className="border border-khaki p-8 max-w-xl">
-          <Store className="text-gold" />
+      <div className="mx-auto w-full max-w-3xl">
+        <div className="mb-8 text-center">
+          <h1 className="text-4xl md:text-5xl">Welcome</h1>
+          <p className="text-soft mt-1">
+            Your account does not have a shop yet.
+          </p>
+        </div>
+        <div className="border border-khaki p-8 max-w-xl mx-auto text-center">
+          <Store className="mx-auto text-gold" />
           <h2 className="text-4xl mt-3">Create your shop</h2>
           <p className="text-coffee/70 mt-2">
             Add your shop details, photos, exact location, services and
             policies. Once an administrator approves it, customers can find you.
           </p>
-          <Link to={`${base}/create-shop`} className="btn mt-6">
-            <PlusCircle size={16} />
-            Add New Shop
-          </Link>
-          <Link to="/owner/shops" className="btn-ghost mt-3 ml-2">
-            My Shops
-          </Link>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link to={`${base}/create-shop`} className="btn">
+              <PlusCircle size={16} />
+              Add New Shop
+            </Link>
+            <Link to="/owner/shops" className="btn-ghost">
+              My Shops
+            </Link>
+          </div>
         </div>
-      </>
+      </div>
     );
   if (shop.status === "pending")
     return (
