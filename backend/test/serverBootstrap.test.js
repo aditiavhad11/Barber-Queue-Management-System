@@ -8,10 +8,7 @@ import {
   startScheduledQueueWorker,
   stopScheduledQueueWorker,
 } from "../src/services/scheduledQueueService.js";
-import {
-  startEmergencyClosureWorker,
-  stopEmergencyClosureWorker,
-} from "../src/jobs/emergencyClosureQueue.js";
+import { startMailWorker, stopMailWorker } from "../src/services/mailService.js";
 import { app, setupGracefulShutdown, startServer } from "../src/server.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,7 +16,7 @@ const __dirname = path.dirname(__filename);
 const packageJsonPath = path.resolve(__dirname, "../package.json");
 
 test.after(async () => {
-  await stopEmergencyClosureWorker();
+  stopMailWorker();
 });
 
 test("package.json defines node engines, devDependencies for nodemon, and pino-http", () => {
@@ -42,9 +39,9 @@ test("scheduled queue worker starts and stops timer gracefully", () => {
   assert.equal(typeof stopScheduledQueueWorker, "function");
 });
 
-test("emergency closure queue worker exports start and stop helpers", () => {
-  assert.equal(typeof startEmergencyClosureWorker, "function");
-  assert.equal(typeof stopEmergencyClosureWorker, "function");
+test("mail worker exports start and stop helpers", () => {
+  assert.equal(typeof startMailWorker, "function");
+  assert.equal(typeof stopMailWorker, "function");
 });
 
 test("server module exports express app, startServer, and setupGracefulShutdown", () => {

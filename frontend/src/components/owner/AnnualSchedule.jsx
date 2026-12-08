@@ -138,7 +138,7 @@ export default function AnnualSchedule({ shop, shops = [], onSave }) {
       <div className="grid md:grid-cols-5 gap-3 mt-4">
         <label className="block text-sm md:col-span-2">
           Schedule type
-          <select className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="closed">Closed</option>
             <option value="half_day">Half Day</option>
             <option value="special_hours">Special Hours</option>
@@ -146,22 +146,22 @@ export default function AnnualSchedule({ shop, shops = [], onSave }) {
         </label>
         <label className="block text-sm">
           Open
-          <input className="input" type="time" value={open} disabled={kind === "closed"} onChange={(e) => setOpen(e.target.value)} />
+          <input name="open" className="input" type="time" value={open} disabled={kind === "closed"} onChange={(e) => setOpen(e.target.value)} />
         </label>
         <label className="block text-sm">
           Close
-          <input className="input" type="time" value={close} disabled={kind === "closed"} onChange={(e) => setClose(e.target.value)} />
+          <input name="close" className="input" type="time" value={close} disabled={kind === "closed"} onChange={(e) => setClose(e.target.value)} />
         </label>
         <label className="block text-sm md:col-span-5">
           Reason or note
-          <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+          <input name="note" className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
       {otherShops.length > 0 && (
         <div className="mt-4 border-t border-khaki pt-4">
           <label className="block text-sm">
             Apply to other shops
-            <select className="input" value={applyMode} onChange={(e) => setApplyMode(e.target.value)}>
+            <select name="applyMode" className="input" value={applyMode} onChange={(e) => setApplyMode(e.target.value)}>
               <option value="current">Only {shop.name}</option>
               <option value="all">All other shops</option>
               <option value="custom">Choose shops</option>
@@ -171,7 +171,7 @@ export default function AnnualSchedule({ shop, shops = [], onSave }) {
             <div className="flex flex-wrap gap-3 mt-3">
               {otherShops.map((s) => (
                 <label key={s.id} className="text-sm flex items-center gap-2">
-                  <input type="checkbox" checked={targetIds.includes(s.id)} onChange={(e) => setTargetIds((p) => e.target.checked ? [...p, s.id] : p.filter((id) => id !== s.id))} />
+                  <input name="id" type="checkbox" checked={targetIds.includes(s.id)} onChange={(e) => setTargetIds((p) => e.target.checked ? [...p, s.id] : p.filter((id) => id !== s.id))} />
                   {s.name}
                 </label>
               ))}

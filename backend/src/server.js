@@ -5,21 +5,21 @@ import cors from "cors";
 import helmet from "helmet";
 import dotenv from "dotenv";
 import { healthcheck, pool } from "./config/db.js";
-import { runMigrations } from "./config/migrate.js";
+import { runMigrations, applySchemaFile } from "./config/migrate.js";
 import authRoutes from "./routes/authRoutes.js";
 import shopRoutes from "./routes/shopRoutes.js";
 import reviewRoutes from "./routes/reviewRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import profileRoutes from "./routes/profileRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import bookingRoutes from "./routes/bookingRoutes.js";
 import complaintRoutes from "./routes/complaintRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import schemeRoutes from "./routes/schemeRoutes.js";
 import errorHandler from "./middleware/errorHandler.js";
-import {
-  startEmergencyClosureWorker,
-  stopEmergencyClosureWorker,
-} from "./jobs/emergencyClosureQueue.js";
+import { startMailWorker, stopMailWorker } from "./services/mailService.js";
+import { startSuspensionWatcher, stopSuspensionWatcher } from "./services/suspensionService.js";
+import { flushLegacyClosureOutbox } from "./services/closureService.js";
 import {
   startScheduledQueueWorker,
   stopScheduledQueueWorker,
@@ -77,6 +77,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/shops", shopRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/profile", profileRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/complaints", complaintRoutes);
@@ -108,7 +109,8 @@ export function setupGracefulShutdown(server) {
 
       try {
         logger.info("Stopping background queue workers...");
-        await stopEmergencyClosureWorker();
+        stopMailWorker();
+        stopSuspensionWatcher();
         stopScheduledQueueWorker();
         logger.info("Background queue workers stopped.");
 
@@ -132,19 +134,33 @@ export function setupGracefulShutdown(server) {
 
 export async function startServer() {
   try {
-    // 1. DB check
+    // 1. Create the database and apply database/schema.sql (safe to re-run).
+    //    This must come first, so a brand-new MySQL server works without any manual SQL.
+    logger.info("Preparing database (schema.sql)...");
+    try {
+      await applySchemaFile();
+    } catch (error) {
+      // Not fatal on its own: the connection check below reports a wrong password/host clearly.
+      logger.error({ err: error }, "Could not apply database/schema.sql. Run it manually if features fail.");
+    }
+
+    // 2. DB check
     logger.info("Verifying database connection...");
     await healthcheck();
     logger.info("Database connection verified successfully.");
 
-    // 2. Migrations
+    // 3. Migrations
     logger.info("Running database migrations...");
     await runMigrations();
     logger.info("Database migrations applied successfully.");
 
     // 3. Worker start
     logger.info("Starting background queue workers...");
-    startEmergencyClosureWorker();
+    await flushLegacyClosureOutbox(pool).catch((e) =>
+      logger.warn({ err: e }, "Could not move old closure emails to the outbox"),
+    );
+    startMailWorker();
+    startSuspensionWatcher(logger);
     startScheduledQueueWorker();
     logger.info("Background queue workers started.");
 

@@ -4,6 +4,16 @@ import { Trash2 } from "lucide-react";
 import { Badge, Empty } from "../../components/common/ui";
 import { relativeTime } from "../../utils/relativeTime";
 import { api } from "../../services/api";
+import {
+  formatDateDisplay,
+  toLocalDateString,
+} from "../../utils/closedDays";
+
+const bookingDateKey = (value) =>
+  /^\d{4}-\d{2}-\d{2}/.test(String(value || ""))
+    ? String(value).slice(0, 10)
+    : "";
+
 export function Bookings() {
   const { customerPayments, customerQueue } = useOwner();
   const grouped = new Map();
@@ -74,6 +84,50 @@ export function Bookings() {
       (r) => !live.some((x) => x.id === r.queueId || x.id === r.id),
     ),
   ].filter((b, i, a) => a.findIndex((x) => x.id === b.id) === i);
+  const today = toLocalDateString();
+  const upcoming = all
+    .filter(
+      (booking) =>
+        bookingDateKey(booking.date) > today && booking.status !== "Cancelled",
+    )
+    .sort((a, b) => bookingDateKey(a.date).localeCompare(bookingDateKey(b.date)));
+  const upcomingIds = new Set(upcoming.map((booking) => booking.id));
+  const previous = all
+    .filter((booking) => !upcomingIds.has(booking.id))
+    .sort((a, b) => bookingDateKey(b.date).localeCompare(bookingDateKey(a.date)));
+  const renderBooking = (booking) => {
+    const dateKey = bookingDateKey(booking.date);
+    const dateLabel = dateKey
+      ? formatDateDisplay(dateKey, true)
+      : booking.date;
+    return (
+      <div
+        key={booking.id}
+        className="flex flex-wrap justify-between gap-2 py-4 border-b border-khaki last:border-0"
+      >
+        <div>
+          <b>{booking.shop}</b>
+          <p className="text-sm text-coffee/70">
+            {booking.service} with {booking.barber} · {dateLabel}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          ₹{booking.price}
+          <Badge
+            tone={
+              booking.status === "Cancelled"
+                ? "alert"
+                : booking.status === "Upcoming"
+                  ? "info"
+                  : "ok"
+            }
+          >
+            {booking.status}
+          </Badge>
+        </div>
+      </div>
+    );
+  };
   return (
     <div className="fade">
       <h1 className="text-5xl mb-6">Bookings</h1>
@@ -83,33 +137,34 @@ export function Bookings() {
           text="Your queue payments and completed visits will appear here."
         />
       ) : (
-        all.map((b) => (
-          <div
-            key={b.id}
-            className="flex flex-wrap justify-between gap-2 py-4 border-b border-khaki"
-          >
-            <div>
-              <b>{b.shop}</b>
-              <p className="text-sm text-coffee/70">
-                {b.service} with {b.barber} · {b.date}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="border border-khaki rounded-md p-4 md:p-5">
+            <div className="flex justify-between items-baseline gap-3 border-b border-khaki pb-3">
+              <h2 className="font-serif text-2xl">Past &amp; current bookings</h2>
+              <span className="text-sm text-coffee/60">{previous.length}</span>
+            </div>
+            {previous.length ? (
+              previous.map(renderBooking)
+            ) : (
+              <p className="text-sm text-coffee/60 py-5">
+                No past or current bookings.
               </p>
+            )}
+          </section>
+          <section className="border border-khaki rounded-md p-4 md:p-5">
+            <div className="flex justify-between items-baseline gap-3 border-b border-khaki pb-3">
+              <h2 className="font-serif text-2xl">Upcoming pre-bookings</h2>
+              <span className="text-sm text-coffee/60">{upcoming.length}</span>
             </div>
-            <div className="flex items-center gap-3">
-              ₹{b.price}
-              <Badge
-                tone={
-                  b.status === "Cancelled"
-                    ? "alert"
-                    : b.status === "Upcoming"
-                      ? "info"
-                      : "ok"
-                }
-              >
-                {b.status}
-              </Badge>
-            </div>
-          </div>
-        ))
+            {upcoming.length ? (
+              upcoming.map(renderBooking)
+            ) : (
+              <p className="text-sm text-coffee/60 py-5">
+                No upcoming pre-bookings.
+              </p>
+            )}
+          </section>
+        </div>
       )}
     </div>
   );
@@ -371,24 +426,6 @@ export const Notifications = () => {
           </div>
         ))
       )}
-    </div>
-  );
-};
-export const Profile = () => {
-  const { customer } = useOwner();
-  return (
-    <div className="fade max-w-lg">
-      <h1 className="text-5xl mb-6">Profile</h1>
-      <div className="space-y-4">
-        <input className="input" defaultValue={customer?.name || ""} />
-        <input
-          className="input"
-          defaultValue={customer?.email || ""}
-          disabled
-        />
-        <input className="input" placeholder="Mobile number (for bookings)" />
-        <button className="btn">Save</button>
-      </div>
     </div>
   );
 };

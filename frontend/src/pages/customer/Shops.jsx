@@ -101,7 +101,7 @@ export default function Shops() {
 
       <div className="relative mb-4">
         <Search size={18} className="absolute left-4 top-3.5 text-coffee/50" />
-        <input
+        <input name="searchShops" aria-label="Search shops"
           className="input pl-11"
           placeholder="Search shops"
           value={f.q}
@@ -110,7 +110,7 @@ export default function Shops() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-8 text-sm">
-        <select
+        <select name="dist" aria-label="Dist"
           className="input min-w-0"
           value={f.dist}
           onChange={(e) => set("dist", Number(e.target.value))}
@@ -123,7 +123,7 @@ export default function Shops() {
           ))}
         </select>
 
-        <select
+        <select name="svc" aria-label="Svc"
           className="input"
           value={f.svc}
           onChange={(e) => set("svc", e.target.value)}
@@ -136,7 +136,7 @@ export default function Shops() {
           ))}
         </select>
 
-        <select
+        <select name="rating" aria-label="Rating"
           className="input"
           value={f.rating}
           onChange={(e) => set("rating", Number(e.target.value))}
@@ -146,7 +146,7 @@ export default function Shops() {
           <option value={4.5}>4.5+</option>
         </select>
 
-        <input
+        <input name="min" max="100000" step="1" aria-label="Min ₹"
           className="input"
           type="number"
           min="0"
@@ -160,7 +160,7 @@ export default function Shops() {
           }
         />
 
-        <input
+        <input name="max" max="100000" step="1" aria-label="Max ₹"
           className="input"
           type="number"
           min="0"
@@ -175,7 +175,7 @@ export default function Shops() {
         />
 
         <label className="flex items-center gap-2">
-          <input
+          <input name="open"
             type="checkbox"
             className="accent-[#B39A6A]"
             checked={f.open}

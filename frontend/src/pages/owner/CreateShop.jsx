@@ -193,8 +193,14 @@ export default function CreateShop() {
         "Add a valid name (2 to 60 alphabetic characters) for every barber.";
     if (barbers.some((b) => !b.services.length))
       x.barberServices = "Assign at least one service to every barber.";
-    if (barbers.some((b) => !Number.isInteger(Number(b.queueLimit)) || Number(b.queueLimit) <= 0))
-      x.queueLimit = "Queue capacity must be a positive whole number for every barber.";
+    if (
+      barbers.some(
+        (b) =>
+          !Number.isInteger(Number(b.queueLimit)) || Number(b.queueLimit) <= 0,
+      )
+    )
+      x.queueLimit =
+        "Queue capacity must be a positive whole number for every barber.";
     if (barbers.some((b) => b.phone && !isValidPhone(b.phone)))
       x.barberPhone =
         "Each barber phone must be a valid 10-digit mobile number.";
@@ -233,7 +239,8 @@ export default function CreateShop() {
         x.coOwnerPhone = "Enter a valid 10-digit contact phone for co-owner.";
 
       if (!isStrongPassword(coOwner.password))
-        x.coOwnerPassword = "Use 12-128 characters with uppercase, lowercase, a number and a symbol.";
+        x.coOwnerPassword =
+          "Use 12-128 characters with uppercase, lowercase, a number and a symbol.";
     }
     setErrs(x);
     if (Object.keys(x).length) {
@@ -312,7 +319,9 @@ export default function CreateShop() {
       notifySuccess("Shop submitted for approval.");
       nav("/owner/shops");
     } catch (error) {
-      notifyError(errorMessage(error, "Could not submit the shop for approval."));
+      notifyError(
+        errorMessage(error, "Could not submit the shop for approval."),
+      );
     } finally {
       setSaving(false);
     }
@@ -352,11 +361,9 @@ export default function CreateShop() {
       <H n="01" t="Basics" />
       <div className="create-card grid gap-5 md:grid-cols-2">
         <div>
-          <label className="create-field-label" htmlFor="shop-name">
-            Shop name <span>Required</span>
-          </label>
           <input
-            id="shop-name"
+            name="shopName"
+            aria-label="Shop name"
             className="input"
             placeholder="e.g. The Modern Barber"
             value={f.name}
@@ -491,6 +498,7 @@ export default function CreateShop() {
                   <Upload size={16} />
                   {b.photo ? "Replace photo" : "Upload photo"}
                   <input
+                    name="fileField"
                     type="file"
                     hidden
                     accept={ACCEPTED.join(",")}
@@ -507,6 +515,8 @@ export default function CreateShop() {
                     Full Name
                   </label>
                   <input
+                    name="fullName"
+                    aria-label="Full name"
                     className="input"
                     placeholder="Full name"
                     value={b.name}
@@ -520,6 +530,8 @@ export default function CreateShop() {
                     Gender
                   </label>
                   <select
+                    name="gender"
+                    aria-label="Gender"
                     className="input"
                     value={b.gender}
                     onChange={(e) =>
@@ -536,6 +548,9 @@ export default function CreateShop() {
                     Age
                   </label>
                   <input
+                    name="age1870"
+                    step="1"
+                    aria-label="Age (18-70)"
                     className="input"
                     type="number"
                     min={18}
@@ -557,6 +572,8 @@ export default function CreateShop() {
                     Phone Number
                   </label>
                   <input
+                    name="phoneNumber10Digits"
+                    aria-label="Phone number (10 digits)"
                     className="input"
                     inputMode="numeric"
                     maxLength={10}
@@ -574,6 +591,9 @@ export default function CreateShop() {
                     Experience (years)
                   </label>
                   <input
+                    name="yearsOfExperience"
+                    step="1"
+                    aria-label="Years of experience"
                     className="input"
                     type="number"
                     min={0}
@@ -592,6 +612,9 @@ export default function CreateShop() {
                     Queue capacity
                   </label>
                   <input
+                    name="customers"
+                    max={200}
+                    aria-label="Customers"
                     className="input"
                     type="number"
                     min={1}
@@ -601,7 +624,9 @@ export default function CreateShop() {
                     onChange={(e) =>
                       updateBarber(b.id, {
                         queueLimit:
-                          e.target.value === "" ? "" : Math.max(1, Math.floor(Number(e.target.value))),
+                          e.target.value === ""
+                            ? ""
+                            : Math.max(1, Math.floor(Number(e.target.value))),
                       })
                     }
                   />
@@ -611,6 +636,8 @@ export default function CreateShop() {
                     Specialization
                   </label>
                   <input
+                    name="eGFadeBeardStyling"
+                    aria-label="e.g. Fade, Beard styling"
                     className="input"
                     placeholder="e.g. Fade, Beard styling"
                     value={b.specialization}
@@ -624,6 +651,8 @@ export default function CreateShop() {
                     Email Address (optional)
                   </label>
                   <input
+                    name="barberExampleCom"
+                    aria-label="barber@example.com"
                     className="input"
                     type="email"
                     placeholder="barber@example.com"
@@ -644,6 +673,7 @@ export default function CreateShop() {
                         className="flex items-center gap-1 text-sm cursor-pointer"
                       >
                         <input
+                          name="day"
                           type="checkbox"
                           className="accent-[#B39A6A]"
                           checked={(b.workingDays || []).includes(day)}
@@ -672,6 +702,7 @@ export default function CreateShop() {
                       className="flex items-center gap-2 text-sm"
                     >
                       <input
+                        name="id"
                         type="checkbox"
                         className="accent-[#B39A6A]"
                         checked={b.services.includes(s.id)}
@@ -826,6 +857,7 @@ export default function CreateShop() {
           <label key={p} className="block text-sm">
             {p} policy
             <textarea
+              name="pol"
               rows={2}
               className="input"
               value={pol[p]}
@@ -870,6 +902,8 @@ export default function CreateShop() {
               <div>
                 <label className="label mb-1">Full Name *</label>
                 <input
+                  name="eGRahulSharma"
+                  aria-label="e.g. Rahul Sharma"
                   className="input"
                   placeholder="e.g. Rahul Sharma"
                   value={coOwner.name}
@@ -882,6 +916,8 @@ export default function CreateShop() {
               <div>
                 <label className="label mb-1">Role Title</label>
                 <input
+                  name="eGCoOwnerStoreManager"
+                  aria-label="e.g. Co-Owner, Store Manager"
                   className="input"
                   placeholder="e.g. Co-Owner, Store Manager"
                   value={coOwner.title}
@@ -896,6 +932,8 @@ export default function CreateShop() {
               <div>
                 <label className="label mb-1">Email Address *</label>
                 <input
+                  name="managerBarbershopCom"
+                  aria-label="manager@barbershop.com"
                   type="email"
                   className="input"
                   placeholder="manager@barbershop.com"
@@ -912,6 +950,8 @@ export default function CreateShop() {
               <div>
                 <label className="label mb-1">Phone Number *</label>
                 <input
+                  name="919876543210"
+                  aria-label="+91 98765 43210"
                   type="tel"
                   className="input"
                   placeholder="+91 98765 43210"
@@ -928,6 +968,8 @@ export default function CreateShop() {
               <label className="label mb-1">Shop Sign-In Password *</label>
               <div className="relative">
                 <input
+                  name="12CharactersWithANumberAndSymbol"
+                  aria-label="12+ characters with a number and symbol"
                   type={showCoOwnerPassword ? "text" : "password"}
                   className="input pr-10"
                   minLength={12}
@@ -1003,6 +1045,7 @@ export default function CreateShop() {
                       }`}
                     >
                       <input
+                        name="checked"
                         type="checkbox"
                         checked={checked}
                         onChange={() =>

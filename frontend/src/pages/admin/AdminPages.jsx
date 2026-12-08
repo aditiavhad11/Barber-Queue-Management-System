@@ -1,17 +1,12 @@
 import { relativeTime } from "../../utils/relativeTime";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Eye,
   Check,
   X,
-  Ban,
-  RotateCcw,
   Search,
   Bell,
-  ShieldCheck,
-  Save,
-  Trash2,
   ExternalLink,
 } from "lucide-react";
 import { useOwner } from "../../hooks/useOwnerStore";
@@ -24,6 +19,7 @@ import {
   Empty,
 } from "../../components/common/ui";
 import { notifyError, notifySuccess } from "../../utils/toast";
+import { ComposeDialog, OwnerEmailDialog, SuspendDialog } from "./AdminTools";
 
 const fmtStatus = (s) =>
   ({
@@ -32,6 +28,26 @@ const fmtStatus = (s) =>
     rejected: "Rejected",
     suspended: "Suspended",
   })[s] || s;
+
+/** Loads a list from the admin API; `reload` fetches it again. */
+function useAdminList(path) {
+  const [rows, setRows] = useState(null);
+  const reload = useCallback(
+    () =>
+      api
+        .get(path)
+        .then(({ data }) => setRows(data))
+        .catch(() => setRows((r) => r || [])),
+    [path],
+  );
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return [rows, reload];
+}
+const money = (n) => `₹${Number(n || 0)}`;
+const when = (v) => (v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "-");
+const Loading = () => <p className="text-sm text-coffee/60">Loading...</p>;
 
 function Table({ children }) {
   return (
@@ -52,107 +68,52 @@ function Td({ children }) {
 }
 
 export function AdminDashboard() {
-  const { shops, adminData, removeNotification } = useOwner();
-  const payments = shops.flatMap((s) => s.payments || []);
-  const pending = shops.filter((s) => s.status === "pending").length;
-  const active = shops.filter(
-    (s) => s.status === "approved" && s.active,
-  ).length;
-  const successful = payments
-    .filter((p) => p.status === "Successful")
-    .reduce((n, p) => n + p.amount, 0);
-  const stats = [
-    ["Total shops", shops.length],
-    ["Pending approvals", pending],
-    ["Active shops", active],
-    ["Successful payments", "₹" + successful],
+  const { shops } = useOwner();
+  const [stats] = useAdminList("/admin/overview");
+  const [payments] = useAdminList("/admin/payments");
+  const cards = [
+    ["Total shops", stats?.shops ?? "…"],
+    ["Pending approvals", stats?.pending ?? "…"],
+    ["Active shops", stats?.active ?? "…"],
+    ["Suspended shops", stats?.suspended ?? "…"],
+    ["Customers", stats?.customers ?? "…"],
+    ["Open complaints", stats?.openComplaints ?? "…"],
+    ["Owners", stats?.owners ?? "…"],
+    ["Revenue (accepted)", stats ? money(stats.revenue) : "…"],
   ];
+  const pendingShops = shops.filter((s) => s.status === "pending");
   return (
     <>
-      <PageHead
-        title="Dashboard"
-        sub="Platform health, approvals and recent activity."
-      />
+      <PageHead title="Dashboard" sub="Platform health, approvals and recent activity." />
       <dl className="grid grid-cols-2 md:grid-cols-4 border-y border-khaki divide-x divide-khaki">
-        {stats.map(([k, v]) => (
-          <div className="p-5" key={k}>
+        {cards.map(([k, v]) => (
+          <div className="p-5 border-b border-khaki" key={k}>
             <dt className="label">{k}</dt>
             <dd className="font-serif text-4xl mt-1">{v}</dd>
           </div>
         ))}
       </dl>
-      <div className="grid md:grid-cols-3 gap-8 mt-10">
+      <div className="grid md:grid-cols-2 gap-8 mt-10">
         <section className="border border-khaki p-5">
           <h2 className="text-2xl mb-3">Approval queue</h2>
-          {shops
-            .filter((s) => s.status === "pending")
-            .slice(0, 4)
-            .map((s) => (
-              <div
-                key={s.id}
-                className="py-3 border-b border-khaki flex justify-between"
-              >
-                <span>
-                  {s.name}
-                  <br />
-                  <small>{s.address}</small>
-                </span>
-                <StatusBadge s="Pending" />
-              </div>
-            ))}
-          {!pending && (
-            <p className="text-sm text-coffee/60">No shops awaiting review.</p>
-          )}
-          <Link
-            to="/admin/approvals"
-            className="underline text-sm mt-4 inline-block"
-          >
-            Review submissions
-          </Link>
+          {pendingShops.slice(0, 4).map((s) => (
+            <div key={s.id} className="py-3 border-b border-khaki flex justify-between">
+              <span>{s.name}<br /><small>{s.address}</small></span>
+              <StatusBadge s="Pending" />
+            </div>
+          ))}
+          {!pendingShops.length && <p className="text-sm text-coffee/60">No shops awaiting review.</p>}
+          <Link to="/admin/approvals" className="underline text-sm mt-4 inline-block">Review submissions</Link>
         </section>
         <section className="border border-khaki p-5">
           <h2 className="text-2xl mb-3">Recent payments</h2>
-          {payments.slice(0, 5).map((p) => (
-            <div
-              key={p.id}
-              className="py-2 border-b border-khaki flex justify-between text-sm"
-            >
-              <span>
-                {p.customer}
-                <br />
-                <small>{p.id}</small>
-              </span>
-              <span>
-                ₹{p.amount}
-                <br />
-                <StatusBadge s={p.status} />
-              </span>
-            </div>
-          ))}
-        </section>
-        <section className="border border-khaki p-5">
-          <h2 className="text-2xl mb-3">Platform alerts</h2>
-          {!adminData.notifications.length ? (
-            <p className="text-sm text-coffee/60">No platform alerts.</p>
+          {!payments ? <Loading /> : !payments.length ? (
+            <p className="text-sm text-coffee/60">No payments yet.</p>
           ) : (
-            adminData.notifications.map((n) => (
-              <div
-                key={n.id}
-                className="py-2 border-b border-khaki text-sm flex items-start justify-between gap-3"
-              >
-                <p>
-                  {n.text}
-                  <br />
-                  <small>{relativeTime(n.createdAt || n.time)}</small>
-                </p>
-                <button
-                  type="button"
-                  className="text-coffee/50 hover:text-rose"
-                  title="Delete notification"
-                  onClick={() => removeNotification(n.id)}
-                >
-                  <Trash2 size={15} />
-                </button>
+            payments.slice(0, 5).map((p) => (
+              <div key={p.id} className="py-2 border-b border-khaki flex justify-between text-sm">
+                <span>{p.customer}<br /><small>{p.shop}</small></span>
+                <span>{money(p.amount)}<br /><StatusBadge s={p.status.replace("_", " ")} /></span>
               </div>
             ))
           )}
@@ -418,7 +379,7 @@ export function ShopApprovals() {
                 <label className="label">
                   Rejection reason (required to reject)
                 </label>
-                <textarea
+                <textarea name="explainWhatTheOwnerMustFixBeforeResubmitting" aria-label="Explain what the Owner must fix before resubmitting."
                   className="input mt-1"
                   rows={2}
                   value={reason}
@@ -438,88 +399,57 @@ export function AllShops() {
   const { shops, adminUpdateShop, serverUsers } = useOwner();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState("");
-  const rows = shops.filter((s) =>
-    `${s.name} ${s.address}`.toLowerCase().includes(q.toLowerCase()),
-  );
-  const change = async (s, status) => {
+  const [suspending, setSuspending] = useState(null);
+  const rows = shops.filter((s) => `${s.name} ${s.address}`.toLowerCase().includes(q.toLowerCase()));
+  const reload = () => window.location.reload();
+  const lift = async (s) => {
     setBusy(s.id);
     try {
-      await adminUpdateShop(s.id, {
-        status,
-        active: status === "approved",
-        approved: status === "approved",
-      });
-      notifySuccess(`${s.name} is now ${status}.`);
-    } catch (e) {
-      if (!e?.response) notifyError(e.message);
-    } finally {
+      await api.post(`/admin/shops/${s.id}/unsuspend`);
+      notifySuccess(`${s.name} is active again.`);
+      reload();
+    } catch {
       setBusy("");
     }
   };
   return (
     <>
-      <PageHead
-        title="All Shops"
-        sub="The same shared shop registry used by Owner submissions."
-      />
+      <PageHead title="All Shops" sub="Every shop on the platform. Suspend a shop for 5 days, 10 days or permanently." />
       <div className="relative mb-5">
         <Search size={17} className="absolute left-4 top-3.5 text-coffee/50" />
-        <input
-          className="input pl-11"
-          placeholder="Search shops"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+        <label htmlFor="admin-shop-search" className="sr-only">Search shops</label>
+        <input id="admin-shop-search" name="search" className="input pl-11" placeholder="Search shops" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Table>
         <thead>
-          <tr>
-            <Th>Shop</Th>
-            <Th>Owner</Th>
-            <Th>Status</Th>
-            <Th>Address</Th>
-            <Th>Action</Th>
-          </tr>
+          <tr><Th>Shop</Th><Th>Owner</Th><Th>Status</Th><Th>Address</Th><Th>Action</Th></tr>
         </thead>
         <tbody>
           {rows.map((s) => {
             const owner = serverUsers.find((u) => u.id === s.ownerId);
             return (
               <tr key={s.id}>
-                <Td>
-                  <b>{s.name}</b>
-                  <br />
-                  <small>{s.id}</small>
-                </Td>
+                <Td><b>{s.name}</b><br /><small>{s.id}</small></Td>
                 <Td>{owner?.email || owner?.name || "-"}</Td>
                 <Td>
                   <StatusBadge s={fmtStatus(s.status)} />
+                  {s.suspension && (
+                    <p className="text-xs text-coffee/60 mt-1">
+                      {s.suspension.permanent ? "Permanent" : `Until ${when(s.suspension.until)}`}
+                      {s.suspension.reason ? ` · ${s.suspension.reason}` : ""}
+                    </p>
+                  )}
                 </Td>
                 <Td>{s.address || "-"}</Td>
                 <Td>
                   {s.status === "suspended" ? (
-                    <button
-                      className="underline"
-                      disabled={busy === s.id}
-                      onClick={() => change(s, "approved")}
-                    >
-                      {busy === s.id ? "Updating..." : "Reactivate"}
+                    <button className="underline" disabled={busy === s.id} onClick={() => lift(s)}>
+                      {busy === s.id ? "Updating..." : "Lift suspension"}
                     </button>
                   ) : s.status === "approved" ? (
-                    <button
-                      className="underline text-rose"
-                      disabled={busy === s.id}
-                      onClick={() => change(s, "suspended")}
-                    >
-                      {busy === s.id ? "Suspending..." : "Suspend"}
-                    </button>
+                    <button className="underline text-rose" onClick={() => setSuspending(s)}>Suspend…</button>
                   ) : (
-                    <Link
-                      className="underline"
-                      to={`/admin/approvals?shopId=${s.id}`}
-                    >
-                      Review
-                    </Link>
+                    <Link className="underline" to={`/admin/approvals?shopId=${s.id}`}>Review</Link>
                   )}
                 </Td>
               </tr>
@@ -527,6 +457,7 @@ export function AllShops() {
           })}
         </tbody>
       </Table>
+      {suspending && <SuspendDialog shop={suspending} onClose={() => setSuspending(null)} onDone={reload} />}
     </>
   );
 }
@@ -554,88 +485,30 @@ export function Owners() {
   );
 }
 export function Customers() {
-  const { shops, serverUsers } = useOwner();
-  const [selected, setSelected] = useState(null);
-  const accounts = serverUsers.filter((a) => a.role === "customer");
-  const bookings = shops.flatMap((shop) =>
-    (shop.payments || []).map((p) => ({ ...p, shopName: shop.name })),
-  );
+  const [rows] = useAdminList("/admin/customers");
+  const [composeTo, setComposeTo] = useState(null);
   return (
     <>
-      <PageHead
-        title="Customers"
-        sub="Customer accounts, booking count, shops and services."
-      />
-      {!accounts.length ? (
-        <Empty
-          title="No customers"
-          text="Customer accounts will appear here after registration."
-        />
+      <PageHead title="Customers" sub="Customer accounts and how many bookings each has." />
+      {!rows ? <Loading /> : !rows.length ? (
+        <Empty title="No customers" text="Customer accounts will appear here after registration." />
       ) : (
         <Table>
           <thead>
-            <tr>
-              <Th>ID</Th>
-              <Th>Customer</Th>
-              <Th>Email</Th>
-              <Th>Bookings</Th>
-              <Th>Booking details</Th>
-              <Th>Status</Th>
-            </tr>
+            <tr><Th>Customer</Th><Th>Email</Th><Th>Phone</Th><Th>Bookings</Th><Th>Status</Th><Th>Message</Th></tr>
           </thead>
           <tbody>
-            {accounts.map((a) => {
-              const mine = bookings.filter((p) => p.customerId === a.id);
-              return (
-                <tr key={a.id}>
-                  <Td>{a.id}</Td>
-                  <Td>{a.name}</Td>
-                  <Td>{a.email}</Td>
-                  <Td>{mine.length}</Td>
-                  <Td>
-                    {mine.length ? (
-                      <button
-                        className="underline"
-                        onClick={() =>
-                          setSelected({ customer: a, bookings: mine })
-                        }
-                      >
-                        View shops & services
-                      </button>
-                    ) : (
-                      "No bookings"
-                    )}
-                  </Td>
-                  <Td>
-                    <StatusBadge s="Active" />
-                  </Td>
-                </tr>
-              );
-            })}
+            {rows.map((a) => (
+              <tr key={a.id}>
+                <Td>{a.name}</Td><Td>{a.email}</Td><Td>{a.phone || "-"}</Td><Td>{a.bookings}</Td>
+                <Td><StatusBadge s={a.status === "active" ? "Active" : "Blocked"} /></Td>
+                <Td><button className="underline" onClick={() => setComposeTo(a.id)}>Write</button></Td>
+              </tr>
+            ))}
           </tbody>
         </Table>
       )}
-      {selected && (
-        <Modal
-          title={`${selected.customer.name}'s bookings`}
-          onClose={() => setSelected(null)}
-        >
-          <div className="space-y-3">
-            {selected.bookings.map((p) => (
-              <div key={p.id} className="border border-khaki p-3">
-                <div className="flex justify-between gap-3">
-                  <b>{p.shopName}</b>
-                  <span>₹{p.amount}</span>
-                </div>
-                <p className="text-sm mt-1">{p.service}</p>
-                <p className="text-xs text-coffee/60 mt-1">
-                  {p.barber} · {p.date} {p.time} · {p.status}
-                </p>
-              </div>
-            ))}
-          </div>
-        </Modal>
-      )}
+      {composeTo && <ComposeDialog recipientId={composeTo} onClose={() => setComposeTo(null)} />}
     </>
   );
 }
@@ -688,42 +561,22 @@ function SimplePeople({ title, sub, rows, headers }) {
 }
 
 export function Payments() {
-  const { shops } = useOwner();
-  const payments = shops.flatMap((s) => s.payments || []);
+  const [payments] = useAdminList("/admin/payments");
   return (
     <>
-      <PageHead title="Payments" sub="Platform payment transactions." />
-      {!payments.length ? (
-        <Empty
-          title="No payments yet"
-          text="Payments will appear after a customer joins a queue through mock payment."
-        />
+      <PageHead title="Payments" sub="Latest 200 booking payments across the platform." />
+      {!payments ? <Loading /> : !payments.length ? (
+        <Empty title="No payments yet" text="Payments appear after a customer submits a booking payment." />
       ) : (
         <Table>
           <thead>
-            <tr>
-              {["ID", "Customer", "Service", "Amount", "Date", "Status"].map(
-                (h) => (
-                  <Th key={h}>{h}</Th>
-                ),
-              )}
-            </tr>
+            <tr>{["Token", "Customer", "Shop", "Amount", "Date", "Status"].map((h) => <Th key={h}>{h}</Th>)}</tr>
           </thead>
           <tbody>
             {payments.map((p) => (
               <tr key={p.id}>
-                <Td>{p.id}</Td>
-                <Td>{p.customer}</Td>
-                <Td>{p.service}</Td>
-                <Td>₹{p.amount}</Td>
-                <Td>
-                  {p.date}
-                  <br />
-                  {p.time}
-                </Td>
-                <Td>
-                  <StatusBadge s={p.status} />
-                </Td>
+                <Td>{p.token || "-"}</Td><Td>{p.customer}</Td><Td>{p.shop}</Td><Td>{money(p.amount)}</Td><Td>{when(p.createdAt)}</Td>
+                <Td><StatusBadge s={p.status.replace("_", " ")} />{p.refundStatus && <p className="text-xs mt-1">refund {p.refundStatus}</p>}</Td>
               </tr>
             ))}
           </tbody>
@@ -733,29 +586,50 @@ export function Payments() {
   );
 }
 export function Refunds() {
+  const [rows] = useAdminList("/admin/refunds");
   return (
     <>
-      <PageHead title="Refunds" sub="Review and track refund requests." />
-      <Empty
-        title="No refunds yet"
-        text="Refund records will appear after a real refund request is created."
-      />
+      <PageHead title="Refunds" sub="Refund requests after shop closures, and where each refund should be sent." />
+      {!rows ? <Loading /> : !rows.length ? (
+        <Empty title="No refunds yet" text="Refunds appear when a customer asks for their money back after a closure." />
+      ) : (
+        <Table>
+          <thead>
+            <tr>{["Customer", "Shop", "Amount", "Send to phone", "Reason", "Status"].map((h) => <Th key={h}>{h}</Th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <Td>{r.customer}</Td><Td>{r.shop}</Td><Td>{money(r.amount)}</Td><Td>{r.refundPhone || "-"}</Td><Td>{r.reason || "-"}</Td>
+                <Td><StatusBadge s={r.refundStatus === "completed" ? "Refunded" : "Requested"} /></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
     </>
   );
 }
 export function Complaints() {
+  const { shops } = useOwner();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [emailing, setEmailing] = useState(null);
+  const [suspending, setSuspending] = useState(null);
   const updateStatus = async (complaint, status) => {
     setBusyId(complaint.id);
     setError("");
     try {
       const { data } = await api.patch(`/complaints/admin/${complaint.id}/status`, { status });
-      setRows((items) => items.map((item) => item.id === complaint.id
-        ? { ...item, status: data.status, resolvedAt: data.status === "Resolved" ? item.resolvedAt || new Date().toISOString() : null }
-        : item));
+      setRows((items) =>
+        items.map((item) =>
+          item.id === complaint.id
+            ? { ...item, status: data.status, resolvedAt: data.status === "Resolved" ? item.resolvedAt || new Date().toISOString() : null }
+            : item,
+        ),
+      );
     } catch (err) {
       setError(err.response?.data?.message || "Could not update complaint status.");
     } finally {
@@ -771,61 +645,87 @@ export function Complaints() {
   }, []);
   return (
     <>
-      <PageHead
-        title="Complaints"
-        sub="Customer complaints and resolution state."
-      />
+      <PageHead title="Complaints" sub="Customer complaints. Email the shop owner (AI drafts it, you review it) or suspend the shop." />
       {error && <p className="text-sm text-rose mb-4" role="alert">{error}</p>}
       {loading ? (
-        <p className="text-sm text-coffee/70">Loading complaints...</p>
+        <Loading />
       ) : !rows.length ? (
-        <Empty
-          title="No complaints yet"
-          text="Customer complaints will appear here after submission."
-        />
+        <Empty title="No complaints yet" text="Customer complaints will appear here after submission." />
       ) : (
         <Table>
           <thead>
             <tr>
-              {[
-                "ID",
-                "Customer",
-                "Shop",
-                "Target",
-                "Issue",
-                "Subject",
-                "Status",
-                "Created",
-              ].map((h) => (
-                <Th key={h}>{h}</Th>
-              ))}
+              {["Customer", "Shop", "Target", "Issue", "Subject", "Status", "Created", "Actions"].map((h) => <Th key={h}>{h}</Th>)}
             </tr>
           </thead>
           <tbody>
-            {rows.map((c) => (
-              <tr key={c.id}>
-                <Td>{c.id}</Td>
-                <Td>{c.customerName || c.customerId}</Td>
-                <Td>{c.shop}</Td>
-                <Td>{c.targetType === "staff" ? `Staff: ${c.targetName || "Deleted staff member"}` : "Shop owner"}</Td>
-                <Td>{c.issueType}</Td>
-                <Td>
-                  <details>
-                    <summary className="cursor-pointer">{c.subject || c.issueType}</summary>
-                    <p className="text-xs text-coffee/70 mt-1 whitespace-pre-wrap">{c.description}</p>
-                  </details>
-                </Td>
-                <Td>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge s={c.status} />
-                    {c.targetType === "owner" && !["Resolved", "Closed"].includes(c.status) && (
-                      <button className="btn-ghost" disabled={busyId === c.id} onClick={() => updateStatus(c, c.status === "In Progress" ? "resolved" : "investigating")}>
-                        {busyId === c.id ? "Saving..." : c.status === "In Progress" ? "Resolve" : "Investigate"}
-                      </button>
-                    )}
-                  </div>
-                </Td>
-                <Td>{relativeTime(c.createdAt)}</Td>
+            {rows.map((c) => {
+              const shop = shops.find((x) => x.id === c.shopId);
+              return (
+                <tr key={c.id}>
+                  <Td>{c.customerName || c.customerId}</Td>
+                  <Td>{c.shop}</Td>
+                  <Td>{c.targetType === "staff" ? `Staff: ${c.targetName || "Deleted staff member"}` : "Shop owner"}</Td>
+                  <Td>{c.issueType}</Td>
+                  <Td>
+                    <details>
+                      <summary className="cursor-pointer">{c.subject || c.issueType}</summary>
+                      <p className="text-xs text-coffee/70 mt-1 whitespace-pre-wrap">{c.description}</p>
+                    </details>
+                  </Td>
+                  <Td>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge s={c.status} />
+                      {c.targetType === "owner" && !["Resolved", "Closed"].includes(c.status) && (
+                        <button className="btn-ghost" disabled={busyId === c.id} onClick={() => updateStatus(c, c.status === "In Progress" ? "resolved" : "investigating")}>
+                          {busyId === c.id ? "Saving..." : c.status === "In Progress" ? "Resolve" : "Investigate"}
+                        </button>
+                      )}
+                    </div>
+                  </Td>
+                  <Td>{relativeTime(c.createdAt)}</Td>
+                  <Td>
+                    <div className="flex flex-col items-start gap-1">
+                      <button className="underline" onClick={() => setEmailing(c)}>Email owner (AI draft)</button>
+                      {shop?.status === "approved" && (
+                        <button className="underline text-rose" onClick={() => setSuspending(shop)}>Suspend shop…</button>
+                      )}
+                    </div>
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
+      {emailing && (
+        <OwnerEmailDialog
+          complaint={emailing}
+          onClose={() => setEmailing(null)}
+          onDone={() => setRows((items) => items.map((i) => (i.id === emailing.id && i.status === "Open" ? { ...i, status: "In Progress" } : i)))}
+        />
+      )}
+      {suspending && <SuspendDialog shop={suspending} onClose={() => setSuspending(null)} onDone={() => window.location.reload()} />}
+    </>
+  );
+}
+
+export function Reviews() {
+  const [rows] = useAdminList("/admin/reviews");
+  return (
+    <>
+      <PageHead title="Reviews" sub="Reviews submitted by customers after completed services." />
+      {!rows ? <Loading /> : !rows.length ? (
+        <Empty title="No reviews yet" text="Reviews appear after customers complete a service and submit one." />
+      ) : (
+        <Table>
+          <thead>
+            <tr>{["Customer", "Shop", "Rating", "Review", "Date"].map((h) => <Th key={h}>{h}</Th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <Td>{r.customer}</Td><Td>{r.shop}</Td><Td>{r.rating}/5</Td><Td>{r.text || "-"}</Td><Td>{when(r.createdAt)}</Td>
               </tr>
             ))}
           </tbody>
@@ -835,45 +735,51 @@ export function Complaints() {
   );
 }
 
-export function Reviews() {
-  const { shops } = useOwner();
-  const rows = shops.flatMap((s) =>
-    (s.reviewsList || []).map((r) => [
-      r.id,
-      r.customer,
-      s.name,
-      r.rating,
-      r.text,
-    ]),
-  );
+/** Messages: write to a customer, an owner or a whole group, and see what was sent. */
+export function AdminNotifications() {
+  const [history, reload] = useAdminList("/admin/messages");
+  const [composing, setComposing] = useState(false);
   return (
     <>
       <PageHead
-        title="Reviews"
-        sub="Reviews submitted by real customers after completed services."
+        title="Messages"
+        sub="Send an in-app message and/or an email to a customer, a shop owner, or everyone in a group."
+        action={<button className="btn" onClick={() => setComposing(true)}><Bell size={16} /> Write message</button>}
       />
-      {!rows.length ? (
-        <Empty
-          title="No reviews yet"
-          text="Reviews will appear after customers complete a service and submit one."
-        />
+      {!history ? <Loading /> : !history.length ? (
+        <Empty title="No messages sent" text="Messages you send will be listed here." />
+      ) : (
+        history.map((m) => (
+          <div key={m.id} className="py-4 border-b border-khaki">
+            <div className="flex justify-between gap-3">
+              <b>{m.subject}</b>
+              <span className="text-xs text-coffee/60">{m.audience} · {relativeTime(m.createdAt)}{m.aiGenerated ? " · AI-assisted" : ""}</span>
+            </div>
+            <p className="text-sm text-coffee/80 mt-1 whitespace-pre-wrap">{m.body}</p>
+          </div>
+        ))
+      )}
+      {composing && <ComposeDialog onClose={() => setComposing(false)} onDone={reload} />}
+    </>
+  );
+}
+
+export function Security() {
+  const [events] = useAdminList("/admin/audit-logs");
+  return (
+    <>
+      <PageHead title="Security" sub="The 50 most recent audit events recorded by the system." />
+      {!events ? <Loading /> : !events.length ? (
+        <Empty title="No security events yet" text="Audit events appear as people use the platform." />
       ) : (
         <Table>
           <thead>
-            <tr>
-              {["ID", "Customer", "Shop", "Rating", "Review"].map((h) => (
-                <Th key={h}>{h}</Th>
-              ))}
-            </tr>
+            <tr>{["When", "Action", "Entity"].map((h) => <Th key={h}>{h}</Th>)}</tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r[0]}>
-                <Td>{r[0]}</Td>
-                <Td>{r[1]}</Td>
-                <Td>{r[2]}</Td>
-                <Td>{r[3]}/5</Td>
-                <Td>{r[4]}</Td>
+            {events.map((e) => (
+              <tr key={e.id}>
+                <Td>{when(e.createdAt)}</Td><Td>{e.action.replaceAll("_", " ")}</Td><Td>{e.entityType || "-"}</Td>
               </tr>
             ))}
           </tbody>
@@ -882,134 +788,21 @@ export function Reviews() {
     </>
   );
 }
-export function AdminNotifications() {
-  const { adminData, sendAnnouncement, removeNotification } = useOwner();
-  const [text, setText] = useState("");
-  const send = () => {
-    if (!text.trim()) return;
-    sendAnnouncement(text);
-    setText("");
-  };
-  const list = adminData.notifications || [];
-  return (
-    <>
-      <PageHead
-        title="Notifications"
-        sub="Platform-wide announcements and alerts."
-      />
-      <div className="flex gap-2 mb-6">
-        <input
-          className="input"
-          placeholder="Write an announcement"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button className="btn" onClick={send}>
-          <Bell size={16} />
-          Send
-        </button>
-      </div>
-      {!list.length ? (
-        <Empty
-          title="No notifications"
-          text="Platform notifications will appear here."
-        />
-      ) : (
-        list.map((n) => (
-          <div
-            key={n.id}
-            className="py-4 border-b border-khaki flex justify-between gap-3"
-          >
-            <div>
-              <b>{n.text}</b>
-              <p className="text-xs text-coffee/60 mt-1">
-                {relativeTime(n.createdAt || n.time)}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="text-coffee/50 hover:text-rose"
-              title="Delete notification"
-              onClick={() => removeNotification(n.id)}
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))
-      )}
-    </>
-  );
-}
-export function Security() {
-  return (
-    <>
-      <PageHead
-        title="Security"
-        sub="Administrative access controls and security events."
-      />
-      <div className="grid md:grid-cols-2 gap-5">
-        {[
-          ["Admin 2FA", "Enabled"],
-          ["Session timeout", "30 minutes"],
-          ["Failed login alerts", "Enabled"],
-          ["Audit logging", "Enabled"],
-        ].map(([k, v]) => (
-          <div className="border border-khaki p-5 flex justify-between" key={k}>
-            <span>{k}</span>
-            <Badge tone="ok">{v}</Badge>
-          </div>
-        ))}
-      </div>
-      <h2 className="text-2xl mt-10 mb-3">Recent security events</h2>
-      <Empty
-        title="No security events yet"
-        text="Live audit events will appear after backend audit logging is connected."
-      />
-    </>
-  );
-}
+
 export function AdminSettings() {
-  const [saved, setSaved] = useState(false);
-  const [s, setS] = useState({
-    approval: true,
-    autoSuspend: false,
-    maintenance: false,
-  });
   return (
     <>
-      <PageHead
-        title="Settings"
-        sub="Platform configuration for administrators."
-      />
-      <div className="max-w-xl space-y-4">
-        {Object.entries({
-          approval: "Require approval for new shops",
-          autoSuspend: "Auto-suspend shops after repeated complaints",
-          maintenance: "Maintenance mode",
-        }).map(([k, l]) => (
-          <label
-            className="border border-khaki p-4 flex justify-between gap-4"
-            key={k}
-          >
-            <span>{l}</span>
-            <input
-              type="checkbox"
-              checked={s[k]}
-              onChange={(e) => setS({ ...s, [k]: e.target.checked })}
-            />
-          </label>
+      <PageHead title="Settings" sub="Platform configuration lives in backend/.env." />
+      <div className="max-w-xl space-y-3 text-sm">
+        {[
+          ["EMAIL_*", "SMTP account used for OTP, closure and admin emails."],
+          ["GROQ_API_KEY / GROQ_MODEL", "Enables AI-drafted complaint emails. Without a key a plain template is used."],
+          ["ADMIN_EMAIL", "The only address allowed to sign in as admin."],
+          ["OTP_TTL_MINUTES", "How long a sign-in code stays valid."],
+        ].map(([k, v]) => (
+          <div key={k} className="border border-khaki p-4"><b>{k}</b><p className="text-coffee/70 mt-1">{v}</p></div>
         ))}
-        <button
-          className="btn"
-          onClick={() => {
-            setSaved(true);
-            setTimeout(() => setSaved(false), 1800);
-          }}
-        >
-          <Save size={16} />
-          Save settings
-        </button>
-        {saved && <span className="text-sm text-olive ml-3">Saved</span>}
+        <p className="text-coffee/60">Restart the backend after changing the file.</p>
       </div>
     </>
   );

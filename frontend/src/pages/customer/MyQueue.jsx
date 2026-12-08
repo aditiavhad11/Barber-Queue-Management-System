@@ -7,6 +7,7 @@ import { activeOf, etaFor } from "../../utils/ownerEta";
 import { distanceKm, getCurrentLocation } from "../../utils/location";
 import { Badge, Empty } from "../../components/common/ui";
 import { api } from "../../services/api";
+import { notifySuccess } from "../../utils/toast";
 
 const progress = ["Booked", "Waiting", "Your Turn", "In Service", "Completed"];
 const activeStatuses = ["Waiting", "Your Turn", "In Service"];
@@ -35,6 +36,12 @@ export default function MyQueue() {
   const [serviceEditSuccess, setServiceEditSuccess] = useState("");
   const [swapTargetPosition, setSwapTargetPosition] = useState("");
   const handledClosureAction = useRef("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundPhone, setRefundPhone] = useState("");
+  const [refundError, setRefundError] = useState("");
+  const [closureBusy, setClosureBusy] = useState(false);
+  const [moveBusy, setMoveBusy] = useState(false);
 
   useEffect(() => {
     // A booking can be accepted while this page is mounting. Refresh once
@@ -70,24 +77,26 @@ export default function MyQueue() {
       setSelectedId(activeBookings[0]?.entry.id || null);
   }, [activeBookings, customerQueues, selectedId]);
 
+  // An emailed link (?closure=<booking id>) only opens that booking. The customer still
+  // chooses wait or refund with an explicit button; a link never changes a booking itself.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const bookingId = params.get("closure");
-    const choice = params.get("choice");
-    const target = customerQueues.find((q) => q.entry.id === bookingId);
-    const action =
-      choice === "wait"
-        ? "closure_wait"
-        : choice === "refund"
-          ? "closure_refund"
-          : "";
-    if (!target || !action || target.entry.status !== "Emergency Closed")
-      return;
-    const key = `${bookingId}:${action}`;
-    if (handledClosureAction.current === key) return;
-    handledClosureAction.current = key;
-    queueAction(target.shop.id, target.barberId, target.entry.id, action);
-  }, [customerQueues, queueAction]);
+    const bookingId = new URLSearchParams(window.location.search).get("closure");
+    if (!bookingId || handledClosureAction.current === bookingId) return;
+    const target = customerQueues.find(
+      (q) => q.entry.bookingId === bookingId || q.entry.id === bookingId,
+    );
+    if (!target) return;
+    handledClosureAction.current = bookingId;
+    setSelectedId(target.entry.id);
+  }, [customerQueues]);
+
+  // The refund phone number starts as the one on the customer's profile.
+  useEffect(() => {
+    api
+      .get("/profile", { toastOnError: false })
+      .then(({ data }) => setProfilePhone(data?.user?.phone || ""))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -408,7 +417,7 @@ export default function MyQueue() {
                   <>
                     <label className="flex items-center gap-2 text-sm">
                       Move me to
-                      <select
+                      <select name="swapTarget"
                         className="input !w-auto !py-1.5"
                         value={swapTarget}
                         onChange={(event) =>
@@ -424,17 +433,21 @@ export default function MyQueue() {
                     </label>
                     <button
                       className="btn-ghost !py-1.5"
-                      onClick={() =>
-                        queueAction(
+                      disabled={moveBusy}
+                      onClick={async () => {
+                        setMoveBusy(true);
+                        const result = await queueAction(
                           shop.id,
                           selected.barberId,
                           entry.id,
                           "swap",
                           swapTarget,
-                        )
-                      }
+                        );
+                        setMoveBusy(false);
+                        if (result) notifySuccess(`You are now at position ${swapTarget}.`);
+                      }}
                     >
-                      Update position
+                      {moveBusy ? "Updating..." : "Update position"}
                     </button>
                   </>
                 )}
@@ -500,18 +513,63 @@ export default function MyQueue() {
                 </button>
                 <button
                   className="btn-ghost text-rose"
-                  onClick={() =>
-                    queueAction(
-                      shop.id,
-                      selected.barberId,
-                      entry.id,
-                      "closure_refund",
-                    )
-                  }
+                  onClick={() => {
+                    setRefundPhone(profilePhone);
+                    setRefundError("");
+                    setRefundOpen(true);
+                  }}
                 >
                   Request refund
                 </button>
               </div>
+            )}
+            {!entry.closureChoice && refundOpen && (
+              <form
+                className="mt-4 space-y-2 max-w-sm"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const digits = refundPhone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+                  if (!/^[6-9]\d{9}$/.test(digits)) {
+                    setRefundError("Enter a valid 10-digit mobile number.");
+                    return;
+                  }
+                  setClosureBusy(true);
+                  const result = await queueAction(
+                    shop.id, selected.barberId, entry.id, "closure_refund", undefined,
+                    { refundPhone: digits },
+                  );
+                  setClosureBusy(false);
+                  if (result) {
+                    setRefundOpen(false);
+                    notifySuccess("Refund requested. The shop will send it to " + digits + ".");
+                  }
+                }}
+              >
+                <label htmlFor="refund-phone" className="label block">
+                  Phone number to receive the refund
+                </label>
+                <input
+                  id="refund-phone"
+                  name="refundPhone"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  className="input"
+                  maxLength={14}
+                  required
+                  value={refundPhone}
+                  onChange={(e) => setRefundPhone(e.target.value)}
+                />
+                {refundError && <p className="text-sm text-rose" role="alert">{refundError}</p>}
+                <div className="flex gap-2">
+                  <button className="btn" disabled={closureBusy}>
+                    {closureBusy ? "Sending..." : "Confirm refund request"}
+                  </button>
+                  <button type="button" className="btn-ghost" onClick={() => setRefundOpen(false)}>
+                    Back
+                  </button>
+                </div>
+              </form>
             )}
             {entry.closureChoice === "wait" && (
               <p className="text-sm mt-4">
@@ -714,7 +772,7 @@ export default function MyQueue() {
                           className="flex justify-between gap-3 border-b border-khaki py-3"
                         >
                           <span>
-                            <input
+                            <input name="id"
                               type="checkbox"
                               className="mr-3"
                               checked={selectedServices.includes(id)}
@@ -773,7 +831,7 @@ export default function MyQueue() {
                           This shop has no UPI QR configured.
                         </p>
                       )}
-                      <input
+                      <input name="payerName" aria-label="Payer name"
                         className="input"
                         required
                         placeholder="Payer name"

@@ -119,7 +119,7 @@ export default function Complaints() {
             className="bg-card border border-khaki max-w-xl w-full p-7 space-y-3"
           >
             <h2 className="text-3xl">New Complaint</h2>
-            <select
+            <select name="shopId" aria-label="Shop id"
               className="input"
               required
               value={f.shopId}
@@ -134,7 +134,7 @@ export default function Complaints() {
                   </option>
                 ))}
             </select>
-            <select
+            <select name="targetType" aria-label="Target type"
               className="input"
               required
               value={f.targetType}
@@ -144,7 +144,7 @@ export default function Complaints() {
               <option value="owner">Complaint about shop owner</option>
             </select>
             {f.targetType === "staff" && (
-              <select className="input" required value={f.targetBarberId}
+              <select name="targetBarberId" aria-label="Target barber id" className="input" required value={f.targetBarberId}
                 onChange={(e) => setF({ ...f, targetBarberId: e.target.value })}>
                 <option value="">Select staff member</option>
                 {staffMembers.map((barber) => (
@@ -152,7 +152,7 @@ export default function Complaints() {
                 ))}
               </select>
             )}
-            <select
+            <select name="issueType" aria-label="Issue type"
               className="input"
               value={f.issueType}
               onChange={(e) => setF({ ...f, issueType: e.target.value })}
@@ -164,14 +164,14 @@ export default function Complaints() {
               <option>Shop</option>
               <option>Other</option>
             </select>
-            <input
+            <input name="subject" aria-label="Subject"
               className="input"
               required
               placeholder="Subject"
               value={f.subject}
               onChange={(e) => setF({ ...f, subject: e.target.value })}
             />
-            <textarea
+            <textarea name="describeTheIssue" aria-label="Describe the issue"
               className="input"
               rows={5}
               required

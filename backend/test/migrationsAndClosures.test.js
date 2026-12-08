@@ -6,65 +6,25 @@ import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const migrationsDir = path.resolve(__dirname, "../../database/migrations");
+const schemaFile = path.resolve(__dirname, "../../database/schema.sql");
+const schema = () => fs.readFileSync(schemaFile, "utf-8");
 
-test("migration files exist and follow sequential numbering pattern", () => {
-  assert.equal(fs.existsSync(migrationsDir), true, "database/migrations must exist");
-  const files = fs
-    .readdirSync(migrationsDir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
-
-  assert.ok(files.length >= 2, "Expected at least 2 migration files");
-  assert.equal(files[0], "001_initial_schema.sql");
-  assert.equal(files[1], "002_schemes_and_features.sql");
-  assert.equal(files[2], "003_payment_booking_date.sql");
-  assert.equal(files[3], "004_emergency_closure_email_outbox.sql");
-  assert.equal(files[4], "005_booking_soft_delete.sql");
-
-  for (const file of files) {
-    assert.match(file, /^\d{3}_[a-z0-9_]+\.sql$/, `Filename ${file} must match 000_name.sql format`);
-    const content = fs.readFileSync(path.join(migrationsDir, file), "utf-8");
-    assert.ok(content.length > 50, `${file} should contain valid migration statements`);
+test("schema.sql is the single, re-runnable source of truth", () => {
+  const content = schema();
+  for (const table of ["users", "shops", "payment_bookings", "schemes", "booking_reviews", "shop_co_owners",
+    "booking_service_edits", "emergency_closures", "mail_outbox", "admin_messages"]) {
+    assert.match(content, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`, "i"), table);
   }
+  assert.match(content, /LEGACY \/ DEPRECATED TABLES/);
 });
 
-test("001_initial_schema creates base tables and documents deprecated legacy tables", () => {
-  const content = fs.readFileSync(path.join(migrationsDir, "001_initial_schema.sql"), "utf-8");
-  assert.match(content, /CREATE TABLE IF NOT EXISTS users/i);
-  assert.match(content, /CREATE TABLE IF NOT EXISTS shops/i);
-  assert.match(content, /CREATE TABLE IF NOT EXISTS payment_bookings/i);
-  assert.match(content, /DEPRECATED.*LEGACY TABLES/i);
-  assert.match(content, /queue_entries/i);
-  assert.match(content, /payments/i);
-});
-
-test("002_schemes_and_features includes schemes, reviews, co-owners, emergency closures, and audit tables", () => {
-  const content = fs.readFileSync(path.join(migrationsDir, "002_schemes_and_features.sql"), "utf-8");
-  assert.match(content, /CREATE TABLE IF NOT EXISTS schemes/i);
-  assert.match(content, /CREATE TABLE IF NOT EXISTS booking_reviews/i);
-  assert.match(content, /CREATE TABLE IF NOT EXISTS shop_co_owners/i);
-  assert.match(content, /CREATE TABLE IF NOT EXISTS booking_service_edits/i);
-  assert.match(content, /CREATE TABLE IF NOT EXISTS emergency_closures/i);
-});
-
-test("003 ensures legacy payment_bookings tables have the scheduled booking date column", () => {
-  const content = fs.readFileSync(path.join(migrationsDir, "003_payment_booking_date.sql"), "utf-8");
-  assert.match(content, /TABLE_NAME='payment_bookings'.*COLUMN_NAME='booking_date'/i);
-  assert.match(content, /ALTER TABLE payment_bookings ADD COLUMN booking_date DATE NULL/i);
-});
-
-test("004 adds an idempotent email delivery marker to the closure outbox", () => {
-  const content = fs.readFileSync(path.join(migrationsDir, "004_emergency_closure_email_outbox.sql"), "utf-8");
-  assert.match(content, /TABLE_NAME='emergency_closure_notifications'.*COLUMN_NAME='email_sent_at'/i);
-  assert.match(content, /ADD COLUMN email_sent_at DATETIME NULL/i);
-});
-
-test("005 adds soft-delete metadata without dropping payment records", () => {
-  const content = fs.readFileSync(path.join(migrationsDir, "005_booking_soft_delete.sql"), "utf-8");
-  assert.match(content, /ADD COLUMN deleted_at DATETIME NULL/i);
-  assert.match(content, /ADD COLUMN deleted_by CHAR\(64\) NULL/i);
-  assert.doesNotMatch(content, /DROP TABLE|DELETE FROM payment_bookings/i);
+test("schema.sql adds the new columns with guarded, idempotent ALTERs", () => {
+  const content = schema();
+  assert.match(content, /TABLE_NAME='users' AND COLUMN_NAME='phone'/i);
+  assert.match(content, /TABLE_NAME='payment_bookings' AND COLUMN_NAME='refund_phone'/i);
+  assert.match(content, /TABLE_NAME='shops' AND COLUMN_NAME='suspended_until'/i);
+  assert.match(content, /TABLE_NAME='payment_bookings' AND COLUMN_NAME='deleted_at'/i);
+  assert.doesNotMatch(content, /^\s*DROP TABLE|^\s*DELETE FROM payment_bookings/im);
 });
 
 test("emergency closure derivation correctly identifies active vs ended/expired closures", () => {

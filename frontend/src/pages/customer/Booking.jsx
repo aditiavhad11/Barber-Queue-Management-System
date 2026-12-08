@@ -561,7 +561,7 @@ export default function Booking() {
         <div className="space-y-5">
           <label className="block max-w-xs">
             <span className="label">Booking date</span>
-            <input
+            <input name="bookingDate"
               className="input mt-2"
               type="date"
               min={bookingToday()}
@@ -886,7 +886,7 @@ export default function Booking() {
             {forWhom === "friend" && (
               <div className="grid md:grid-cols-2 gap-3 mt-3">
                 <div>
-                  <input
+                  <input name="personSName" aria-label="Person's name *"
                     className={`input ${
                       friend.name && !isValidName(friend.name)
                         ? "!border-rose"
@@ -905,7 +905,7 @@ export default function Booking() {
                   )}
                 </div>
                 <div>
-                  <input
+                  <input name="mobileNumber10Digits" aria-label="Mobile number (10 digits) *"
                     className={`input ${
                       friend.mobile && !isValidPhone(friend.mobile)
                         ? "!border-rose"
@@ -929,7 +929,7 @@ export default function Booking() {
                   )}
                 </div>
                 <div className="md:col-span-2">
-                  <input
+                  <input name="personSEmailOptional" aria-label="Person's email (optional)"
                     className={`input ${
                       friend.email && !isValidEmail(friend.email)
                         ? "!border-rose"
@@ -965,7 +965,7 @@ export default function Booking() {
             ))}
           </div>
           <label className="flex gap-2 mt-4 text-sm">
-            <input
+            <input name="agree"
               type="checkbox"
               className="accent-[#B39A6A]"
               checked={agree}
@@ -981,7 +981,7 @@ export default function Booking() {
           <div className="border border-khaki p-4 mb-5 space-y-2">
             <label className="block">
               <span className="label">Promo code (optional)</span>
-              <input
+              <input name="enterOfferCode"
                 className="input mt-1 uppercase"
                 maxLength={32}
                 value={promoCode}
@@ -1145,7 +1145,7 @@ export default function Booking() {
                 <span className="label">
                   Who is paying? (your name or a friend's)
                 </span>
-                <input
+                <input name="payerName"
                   className="input mt-2"
                   placeholder={customer?.name || "Name"}
                   value={payerName}
@@ -1367,7 +1367,7 @@ function SmartTimeSlotPicker({
       <label className="block">
         <span className="label">Appointment time (optional)</span>
         <div className="flex gap-2 items-center mt-2">
-          <input
+          <input name="scheduledTime"
             className={`input flex-1 ${
               isOutside || isDayClosed
                 ? "!border-rose"
