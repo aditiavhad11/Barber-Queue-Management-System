@@ -18,6 +18,12 @@ const localInput = (value) => {
   const pad = (part) => String(part).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+const minimumEndDateTime = (start, fallback) => {
+  const minimum = start ? new Date(start) : new Date(fallback);
+  if (Number.isNaN(minimum.getTime())) return localInput(new Date());
+  if (start) minimum.setMinutes(minimum.getMinutes() + 1);
+  return localInput(minimum);
+};
 const toApiDate = (value) => value ? new Date(value).toISOString() : "";
 const dateLabel = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Not scheduled";
 const WEEKDAYS = [{ id: "Mon", label: "Monday" }, { id: "Tue", label: "Tuesday" }, { id: "Wed", label: "Wednesday" }, { id: "Thu", label: "Thursday" }, { id: "Fri", label: "Friday" }, { id: "Sat", label: "Saturday" }, { id: "Sun", label: "Sunday" }];
@@ -70,6 +76,9 @@ export default function Schemes() {
   const [message, setMessage] = useState("");
   const [dateError, setDateError] = useState("");
   const [happyHourError, setHappyHourError] = useState("");
+  const [minimumStartDateTime, setMinimumStartDateTime] = useState(() =>
+    localInput(new Date()),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -83,6 +92,7 @@ export default function Schemes() {
   }, [currentShopId]);
 
   const beginEdit = (scheme = null) => {
+    setMinimumStartDateTime(localInput(new Date()));
     setError(""); setMessage(""); setDateError(""); setHappyHourError(""); setEditingId(scheme?.id || null);
     setForm(scheme ? fromScheme(scheme) : emptyForm());
   };
@@ -177,8 +187,8 @@ export default function Schemes() {
         <div className="grid md:grid-cols-2 gap-4">
           <label className="block"><span className="label">Offer type</span><select name="discount" className="input mt-1" value={form.offerType || "discount"} onChange={(e) => setForm((prev) => ({ ...prev, offerType: e.target.value, allServices: e.target.value === "bogo" ? false : prev.allServices }))}><option value="discount">Discount</option><option value="bogo">Buy services, get a free service</option></select></label>
           {form.offerType === "bogo" ? <><label className="flex gap-2 text-sm"><input name="rewardSelectionEnabled" type="checkbox" checked={form.rewardSelectionEnabled} onChange={(e) => set("rewardSelectionEnabled", e.target.checked)} />Let customers choose the free rewards</label><label className="block"><span className="label">Maximum free rewards customer may select</span><input name="maxRewardCount" className="input mt-1" type="number" min="1" max="100" step="1" required value={form.maxRewardCount ?? 1} onChange={(e) => setForm((prev) => ({ ...prev, maxRewardCount: e.target.value, rewardSelectionEnabled: true }))} /><span className="text-xs text-soft">This cap is independent of the quantities of paid services.</span></label></> : <><label className="block"><span className="label">Discount type</span><select name="discountType" className="input mt-1" value={form.discountType} onChange={(e) => set("discountType", e.target.value)}><option value="percentage">Percentage (%)</option><option value="fixed">Fixed amount (₹)</option></select></label><label className="block"><span className="label">Discount value</span><input name="discountValue" className="input mt-1" type="number" min="0.01" max={form.discountType === "percentage" ? "100" : undefined} step="0.01" required value={form.discountValue} onChange={(e) => set("discountValue", e.target.value)} /></label></>}
-          <label className="block"><span className="label">Starts at</span><input name="startsAt" className="input mt-1" type="datetime-local" value={form.startsAt} onChange={(e) => setDate("startsAt", e.target.value)} /></label>
-          <label className="block"><span className="label">Ends at</span><input name="endsAt" className="input mt-1" type="datetime-local" value={form.endsAt} onChange={(e) => setDate("endsAt", e.target.value)} /></label>
+          <label className="block"><span className="label">Starts at</span><input name="startsAt" className="input mt-1" type="datetime-local" min={!editingId ? minimumStartDateTime : undefined} value={form.startsAt} onChange={(e) => setDate("startsAt", e.target.value)} /></label>
+          <label className="block"><span className="label">Ends at</span><input name="endsAt" className="input mt-1" type="datetime-local" min={!editingId ? minimumEndDateTime(form.startsAt, minimumStartDateTime) : undefined} value={form.endsAt} onChange={(e) => setDate("endsAt", e.target.value)} /></label>
           <label className="flex items-start gap-2 text-sm md:col-span-2"><input name="newCustomerOnly" type="checkbox" checked={Boolean(form.newCustomerOnly)} onChange={(e) => set("newCustomerOnly", e.target.checked)} /><span><b>New customers only</b><span className="block text-xs text-soft">Available only before a customer’s first completed booking. A pending payment temporarily reserves this offer.</span></span></label>
           <fieldset className="md:col-span-2 border border-khaki p-4 space-y-3">
             <legend className="label px-1">Happy-Hour schedule</legend>

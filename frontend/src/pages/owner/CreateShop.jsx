@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
+  Store,
 } from "lucide-react";
 import { useOwner } from "../../hooks/useOwnerStore";
 import { PageHead } from "../../components/common/ui";
@@ -192,8 +193,14 @@ export default function CreateShop() {
         "Add a valid name (2 to 60 alphabetic characters) for every barber.";
     if (barbers.some((b) => !b.services.length))
       x.barberServices = "Assign at least one service to every barber.";
-    if (barbers.some((b) => !Number.isInteger(Number(b.queueLimit)) || Number(b.queueLimit) <= 0))
-      x.queueLimit = "Queue capacity must be a positive whole number for every barber.";
+    if (
+      barbers.some(
+        (b) =>
+          !Number.isInteger(Number(b.queueLimit)) || Number(b.queueLimit) <= 0,
+      )
+    )
+      x.queueLimit =
+        "Queue capacity must be a positive whole number for every barber.";
     if (barbers.some((b) => b.phone && !isValidPhone(b.phone)))
       x.barberPhone =
         "Each barber phone must be a valid 10-digit mobile number.";
@@ -232,7 +239,8 @@ export default function CreateShop() {
         x.coOwnerPhone = "Enter a valid 10-digit contact phone for co-owner.";
 
       if (!isStrongPassword(coOwner.password))
-        x.coOwnerPassword = "Use 12-128 characters with uppercase, lowercase, a number and a symbol.";
+        x.coOwnerPassword =
+          "Use 12-128 characters with uppercase, lowercase, a number and a symbol.";
     }
     setErrs(x);
     if (Object.keys(x).length) {
@@ -311,7 +319,9 @@ export default function CreateShop() {
       notifySuccess("Shop submitted for approval.");
       nav("/owner/shops");
     } catch (error) {
-      notifyError(errorMessage(error, "Could not submit the shop for approval."));
+      notifyError(
+        errorMessage(error, "Could not submit the shop for approval."),
+      );
     } finally {
       setSaving(false);
     }
@@ -319,38 +329,56 @@ export default function CreateShop() {
   const Err = ({ k }) =>
     errs[k] ? <p className="text-sm text-rose mt-1">{errs[k]}</p> : null;
   const H = ({ n, t }) => (
-    <h2 className="text-3xl mt-10 mb-3 pt-6 border-t border-khaki">
-      <span className="text-gold">{n}</span> {t}
+    <h2 className="create-section-heading">
+      <span className="create-section-number">{n}</span>
+      <span>{t}</span>
     </h2>
   );
   return (
-    <form onSubmit={submit} noValidate className="create-shop-form max-w-3xl">
-      <PageHead
-        title="Create your shop"
-        sub="Everything marked required must be filled before you can submit."
-      />
-      <div className="create-intro">
-        <p className="label">OWNER WORKSPACE</p>
-        <p className="text-sm text-coffee/70 mt-2">
-          Build your shop profile once. Admin will review the complete
-          submission before it becomes visible to customers.
+    <form onSubmit={submit} noValidate className="create-shop-form">
+      <div className="create-header">
+        <p className="create-kicker">
+          <Store size={15} />
+          SHOP OWNER WORKSPACE
         </p>
+        <PageHead
+          title="Create your shop"
+          sub="Everything marked required must be filled before you can submit."
+        />
+      </div>
+      <div className="create-intro">
+        <span className="create-intro-icon">
+          <ShieldCheck size={21} />
+        </span>
+        <div>
+          <p className="label">A polished profile, ready for review</p>
+          <p className="text-sm text-coffee/70 mt-2">
+            Build your shop profile once. Admin will review the complete
+            submission before it becomes visible to customers.
+          </p>
+        </div>
       </div>
       <H n="01" t="Basics" />
-      <div className="create-card space-y-3">
+      <div className="create-card grid gap-5 md:grid-cols-2">
         <div>
-          <input name="shopName" aria-label="Shop name"
+          <input
+            name="shopName"
+            aria-label="Shop name"
             className="input"
-            placeholder="Shop name"
+            placeholder="e.g. The Modern Barber"
             value={f.name}
             onChange={(e) => set("name", e.target.value)}
           />
           <Err k="name" />
         </div>
         <div>
-          <input name="shopContactNumber10Digits" aria-label="Shop contact number (10 digits)"
+          <label className="create-field-label" htmlFor="shop-contact">
+            Contact number <span>Required · 10 digits</span>
+          </label>
+          <input
+            id="shop-contact"
             className="input"
-            placeholder="Shop contact number (10 digits)"
+            placeholder="e.g. 98765 43210"
             value={f.contact}
             inputMode="numeric"
             maxLength={10}
@@ -358,15 +386,21 @@ export default function CreateShop() {
           />
           <Err k="contact" />
         </div>
-        <textarea name="shortDescriptionOptional" aria-label="Short description (optional)"
-          className="input"
-          rows={2}
-          placeholder="Short description (optional)"
-          value={f.description}
-          onChange={(e) => set("description", e.target.value)}
-        />
+        <div className="md:col-span-2">
+          <label className="create-field-label" htmlFor="shop-description">
+            Short description <span>Optional</span>
+          </label>
+          <textarea
+            id="shop-description"
+            className="input"
+            rows={3}
+            placeholder="Tell customers what makes your shop special"
+            value={f.description}
+            onChange={(e) => set("description", e.target.value)}
+          />
+        </div>
       </div>
-      <H n="03" t="Address and location" />
+      <H n="02" t="Address and location" />
       <div className="create-card">
         <LocationPicker
           address={f.address}
@@ -376,7 +410,7 @@ export default function CreateShop() {
           error={errs.address || errs.loc}
         />
       </div>
-      <H n="04" t="Photos" />
+      <H n="03" t="Photos" />
       <div className="create-card">
         <PhotoUploader
           photos={photos}
@@ -384,7 +418,7 @@ export default function CreateShop() {
           error={errs.photos}
         />
       </div>
-      <H n="05" t="Hours and team" />
+      <H n="04" t="Hours and team" />
       <div className="create-card">
         <WeeklyHours
           schedule={schedule}
@@ -463,7 +497,8 @@ export default function CreateShop() {
                 <label className="btn-ghost cursor-pointer">
                   <Upload size={16} />
                   {b.photo ? "Replace photo" : "Upload photo"}
-                  <input name="fileField"
+                  <input
+                    name="fileField"
                     type="file"
                     hidden
                     accept={ACCEPTED.join(",")}
@@ -479,7 +514,9 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Full Name
                   </label>
-                  <input name="fullName" aria-label="Full name"
+                  <input
+                    name="fullName"
+                    aria-label="Full name"
                     className="input"
                     placeholder="Full name"
                     value={b.name}
@@ -492,7 +529,9 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Gender
                   </label>
-                  <select name="gender" aria-label="Gender"
+                  <select
+                    name="gender"
+                    aria-label="Gender"
                     className="input"
                     value={b.gender}
                     onChange={(e) =>
@@ -508,7 +547,10 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Age
                   </label>
-                  <input name="age1870" step="1" aria-label="Age (18-70)"
+                  <input
+                    name="age1870"
+                    step="1"
+                    aria-label="Age (18-70)"
                     className="input"
                     type="number"
                     min={18}
@@ -529,7 +571,9 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Phone Number
                   </label>
-                  <input name="phoneNumber10Digits" aria-label="Phone number (10 digits)"
+                  <input
+                    name="phoneNumber10Digits"
+                    aria-label="Phone number (10 digits)"
                     className="input"
                     inputMode="numeric"
                     maxLength={10}
@@ -546,7 +590,10 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Experience (years)
                   </label>
-                  <input name="yearsOfExperience" step="1" aria-label="Years of experience"
+                  <input
+                    name="yearsOfExperience"
+                    step="1"
+                    aria-label="Years of experience"
                     className="input"
                     type="number"
                     min={0}
@@ -564,7 +611,10 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Queue capacity
                   </label>
-                  <input name="customers" max={200} aria-label="Customers"
+                  <input
+                    name="customers"
+                    max={200}
+                    aria-label="Customers"
                     className="input"
                     type="number"
                     min={1}
@@ -574,7 +624,9 @@ export default function CreateShop() {
                     onChange={(e) =>
                       updateBarber(b.id, {
                         queueLimit:
-                          e.target.value === "" ? "" : Math.max(1, Math.floor(Number(e.target.value))),
+                          e.target.value === ""
+                            ? ""
+                            : Math.max(1, Math.floor(Number(e.target.value))),
                       })
                     }
                   />
@@ -583,7 +635,9 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Specialization
                   </label>
-                  <input name="eGFadeBeardStyling" aria-label="e.g. Fade, Beard styling"
+                  <input
+                    name="eGFadeBeardStyling"
+                    aria-label="e.g. Fade, Beard styling"
                     className="input"
                     placeholder="e.g. Fade, Beard styling"
                     value={b.specialization}
@@ -596,7 +650,9 @@ export default function CreateShop() {
                   <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                     Email Address (optional)
                   </label>
-                  <input name="barberExampleCom" aria-label="barber@example.com"
+                  <input
+                    name="barberExampleCom"
+                    aria-label="barber@example.com"
                     className="input"
                     type="email"
                     placeholder="barber@example.com"
@@ -616,7 +672,8 @@ export default function CreateShop() {
                         key={day}
                         className="flex items-center gap-1 text-sm cursor-pointer"
                       >
-                        <input name="day"
+                        <input
+                          name="day"
                           type="checkbox"
                           className="accent-[#B39A6A]"
                           checked={(b.workingDays || []).includes(day)}
@@ -644,7 +701,8 @@ export default function CreateShop() {
                       key={s.id}
                       className="flex items-center gap-2 text-sm"
                     >
-                      <input name="id"
+                      <input
+                        name="id"
                         type="checkbox"
                         className="accent-[#B39A6A]"
                         checked={b.services.includes(s.id)}
@@ -671,68 +729,86 @@ export default function CreateShop() {
           <Err k="queueLimit" />
         </div>
       </div>
-      <H n="06" t="Services" />
+      <H n="05" t="Services" />
       <div className="create-card space-y-3">
         <div className="space-y-2">
           {svc.map((s, i) => (
             <div key={s.id} className="service-row">
-              <input name="service" aria-label="Service"
-                className="input"
-                placeholder="Service"
-                value={s.name}
-                onChange={(e) => {
-                  const next = svc.map((x, j) =>
-                    j === i ? { ...x, name: e.target.value } : x,
-                  );
-                  setSvc(next);
-                }}
-              />
-              <input name="field" max="100000" aria-label="₹"
-                className="input"
-                type="number"
-                min="0"
-                step="1"
-                placeholder="₹"
-                value={s.price}
-                onChange={(e) =>
-                  setSvc(
-                    svc.map((x, j) =>
-                      j === i
-                        ? {
-                            ...x,
-                            price:
-                              e.target.value === ""
-                                ? ""
-                                : Math.max(0, Number(e.target.value)),
-                          }
-                        : x,
-                    ),
-                  )
-                }
-              />
-              <input name="min" max="600" aria-label="min"
-                className="input"
-                type="number"
-                min="1"
-                step="1"
-                placeholder="min"
-                value={s.duration}
-                onChange={(e) =>
-                  setSvc(
-                    svc.map((x, j) =>
-                      j === i
-                        ? {
-                            ...x,
-                            duration:
-                              e.target.value === ""
-                                ? ""
-                                : Math.max(1, Number(e.target.value)),
-                          }
-                        : x,
-                    ),
-                  )
-                }
-              />
+              <div className="min-w-0">
+                <span className="mb-1 block text-xs text-coffee/70">
+                  Service
+                </span>
+                <input
+                  className="input"
+                  aria-label="Service name"
+                  placeholder=""
+                  value={s.name}
+                  onChange={(e) => {
+                    const next = svc.map((x, j) =>
+                      j === i ? { ...x, name: e.target.value } : x,
+                    );
+                    setSvc(next);
+                  }}
+                />
+              </div>
+              <div className="relative min-w-0">
+                <span className="mb-1 block text-xs text-coffee/70">
+                  Price (₹)
+                </span>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  aria-label="Price in rupees"
+                  placeholder=""
+                  value={s.price}
+                  onChange={(e) =>
+                    setSvc(
+                      svc.map((x, j) =>
+                        j === i
+                          ? {
+                              ...x,
+                              price:
+                                e.target.value === ""
+                                  ? ""
+                                  : Math.max(0, Number(e.target.value)),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              </div>
+              <div className="relative min-w-0">
+                <span className="mb-1 block text-xs text-coffee/70">
+                  Duration (min)
+                </span>
+                <input
+                  className="input"
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Duration in minutes"
+                  placeholder=""
+                  value={s.duration}
+                  onChange={(e) =>
+                    setSvc(
+                      svc.map((x, j) =>
+                        j === i
+                          ? {
+                              ...x,
+                              duration:
+                                e.target.value === ""
+                                  ? ""
+                                  : Math.max(1, Number(e.target.value)),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              </div>
               <button
                 type="button"
                 aria-label="Remove service"
@@ -767,7 +843,7 @@ export default function CreateShop() {
           <Err k="svc" />
         </div>
       </div>
-      <H n="07" t="Payment setup" />
+      <H n="06" t="Payment setup" />
       <div className="create-card space-y-3">
         <p className="text-sm text-coffee/70">
           After your shop is approved, upload your original UPI QR image from
@@ -775,12 +851,13 @@ export default function CreateShop() {
           submitting a payment.
         </p>
       </div>
-      <H n="08" t="Shop policies" />
-      <div className="create-card space-y-3">
+      <H n="07" t="Shop policies" />
+      <div className="create-card grid gap-4 md:grid-cols-2">
         {POLICIES.map((p) => (
           <label key={p} className="block text-sm">
             {p} policy
-            <textarea name="pol"
+            <textarea
+              name="pol"
               rows={2}
               className="input"
               value={pol[p]}
@@ -788,9 +865,11 @@ export default function CreateShop() {
             />
           </label>
         ))}
-        <Err k="pol" />
+        <div className="md:col-span-2">
+          <Err k="pol" />
+        </div>
       </div>
-      <H n="09" t="Shop Co-Owner / Manager (Optional)" />
+      <H n="08" t="Shop Co-Owner / Manager (Optional)" />
       <div className="create-card space-y-4">
         <div className="flex items-start justify-between gap-4 p-4 rounded-md border border-khaki bg-card/40">
           <div>
@@ -822,7 +901,9 @@ export default function CreateShop() {
             <div className="grid md:grid-cols-2 gap-3">
               <div>
                 <label className="label mb-1">Full Name *</label>
-                <input name="eGRahulSharma" aria-label="e.g. Rahul Sharma"
+                <input
+                  name="eGRahulSharma"
+                  aria-label="e.g. Rahul Sharma"
                   className="input"
                   placeholder="e.g. Rahul Sharma"
                   value={coOwner.name}
@@ -834,7 +915,9 @@ export default function CreateShop() {
               </div>
               <div>
                 <label className="label mb-1">Role Title</label>
-                <input name="eGCoOwnerStoreManager" aria-label="e.g. Co-Owner, Store Manager"
+                <input
+                  name="eGCoOwnerStoreManager"
+                  aria-label="e.g. Co-Owner, Store Manager"
                   className="input"
                   placeholder="e.g. Co-Owner, Store Manager"
                   value={coOwner.title}
@@ -848,7 +931,9 @@ export default function CreateShop() {
             <div className="grid md:grid-cols-2 gap-3">
               <div>
                 <label className="label mb-1">Email Address *</label>
-                <input name="managerBarbershopCom" aria-label="manager@barbershop.com"
+                <input
+                  name="managerBarbershopCom"
+                  aria-label="manager@barbershop.com"
                   type="email"
                   className="input"
                   placeholder="manager@barbershop.com"
@@ -864,7 +949,9 @@ export default function CreateShop() {
               </div>
               <div>
                 <label className="label mb-1">Phone Number *</label>
-                <input name="919876543210" aria-label="+91 98765 43210"
+                <input
+                  name="919876543210"
+                  aria-label="+91 98765 43210"
                   type="tel"
                   className="input"
                   placeholder="+91 98765 43210"
@@ -880,7 +967,9 @@ export default function CreateShop() {
             <div>
               <label className="label mb-1">Shop Sign-In Password *</label>
               <div className="relative">
-                <input name="12CharactersWithANumberAndSymbol" aria-label="12+ characters with a number and symbol"
+                <input
+                  name="12CharactersWithANumberAndSymbol"
+                  aria-label="12+ characters with a number and symbol"
                   type={showCoOwnerPassword ? "text" : "password"}
                   className="input pr-10"
                   minLength={12}
@@ -955,7 +1044,8 @@ export default function CreateShop() {
                           : "border-khaki/60 hover:bg-black/5"
                       }`}
                     >
-                      <input name="checked"
+                      <input
+                        name="checked"
                         type="checkbox"
                         checked={checked}
                         onChange={() =>
@@ -990,7 +1080,11 @@ export default function CreateShop() {
           </div>
         )}
       </div>
-      <button type="submit" className="btn mt-10" disabled={saving}>
+      <button
+        type="submit"
+        className="btn create-submit mt-10"
+        disabled={saving}
+      >
         {saving ? "Submitting..." : "Submit for approval"}
       </button>
     </form>

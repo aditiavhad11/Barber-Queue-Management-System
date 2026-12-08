@@ -41,7 +41,11 @@ export const passwordLoginController = async (req, res) => {
   try {
     res.json(await passwordLogin(req.body));
   } catch (e) {
-    throw AppError.unauthorized("Invalid email or password.", "INVALID_CREDENTIALS");
+    console.log("Error", e);
+    throw AppError.unauthorized(
+      "Invalid email or password.",
+      "INVALID_CREDENTIALS",
+    );
   }
 };
 
@@ -49,7 +53,10 @@ export const shopLoginController = async (req, res) => {
   try {
     res.json(await shopLogin(req.body));
   } catch (e) {
-    throw AppError.unauthorized("Invalid shop or manager credentials.", "INVALID_CREDENTIALS");
+    throw AppError.unauthorized(
+      "Invalid shop or manager credentials.",
+      "INVALID_CREDENTIALS",
+    );
   }
 };
 
