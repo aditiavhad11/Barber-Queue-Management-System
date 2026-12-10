@@ -1,185 +1,470 @@
+<div align="center">
+ 
 # Barber Queue Management System
-
-<<<<<<< HEAD
-Theeeek Hai
-
+ 
+**Discover a barbershop, book a slot, pay by UPI and watch your place in the queue, live.**
+ 
+A role-based full-stack web application that replaces walk-in chaos with transparent, capacity-aware, per-barber queues.
+ 
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8.0.16%2B-4479A1?logo=mysql&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white)
+![Tests](https://img.shields.io/badge/backend%20tests-92%20passing-2EA44F)
+ 
+</div>
+ 
 ---
-
-## What changed in this version
-
-- **No more data loss on refresh.** The browser no longer stores queue, payment, notification or complaint data; everything is read from MySQL.
-- **Position changes** are made by the server and only allowed when the customer's status is "Your Turn". Errors are shown to the customer.
-- **Async email without Redis.** OTP emails are sent in the background; closure and admin emails go through the `mail_outbox` table and a background worker (retries up to 5 times). Redis/BullMQ were removed.
-- **Closures:** emergency closures, annual-schedule closed dates and admin suspensions put affected bookings on hold and email the customers. Each customer chooses *wait* or *refund*; a refund asks for a phone number (prefilled from the profile) which the owner and admin see.
-- **Profile:** name, phone and the 5 most recent bookings, payments, complaints and reviews.
-- **Admin:** Messages (in-app and/or email to one person or a group), complaint -> AI-drafted owner email (reviewed before sending), suspend a shop for 5 days, 10 days or permanently (temporary ones lift themselves; permanent only by an admin), real Payments / Refunds / Reviews / Customers / Security pages.
-- **Database:** `database/schema.sql` is applied automatically on backend start (safe to re-run).
-
-### New settings (backend/.env)
-`GROQ_API_KEY` (optional, https://console.groq.com) and `GROQ_MODEL`. Without a key the admin gets a plain template instead of an AI draft. Only the complaint text, shop name and owner name are sent to Groq.
-=======
-A web application for discovering barbershops, submitting service bookings and UPI payments, and managing per-barber customer queues. Shop owners and authorized shop staff maintain shop operations; administrators review shops and resolve complaints.
-
-See the [Software Requirements Specification](docs/SRS.md) for the roles, workflows, requirements, data model, and current system boundaries.
-
-## Features
-
-- **Customers:** browse approved shops, view services/barbers and offers, book for themselves or another person, submit a UPI payment, track queue status and estimated wait, request service changes, review completed visits, and submit complaints.
-- **Owners:** create and manage shops, configure services/barbers/hours/policies, manage bookings and queues, set UPI QR details, manage offers, and handle operational closure and complaint workflows.
-- **Shop staff and co-owners:** access shop operations using shop or co-owner credentials. Co-owner actions are restricted by shop scope and assigned permissions.
-- **Administrators:** manage shop approval status, inspect platform shop/user information, and handle complaints routed to the administrator.
-- **Operations:** scheduled bookings, barber queue-capacity checks, emergency closures, customer notifications, email, and image uploads.
-
-## Important workflow details
-
-1. A customer selects a shop, services, barber, date/time, and beneficiary. The server calculates the quote and validates shop/service availability, offer eligibility, and queue capacity.
-2. The customer pays using the shop's uploaded UPI QR and submits the payment details through the application.
-3. The shop checks the payment in its own UPI app and accepts or declines the booking. **Only an accepted booking is placed into the queue.**
-4. The customer and shop can follow the ticket's queue status. The shop advances or resolves tickets as service proceeds.
-
-The application does **not** integrate a payment gateway or automatically verify UPI transactions. Payment acceptance and refund decisions require shop-side action. Queue views refresh periodically; they do not use a WebSocket connection.
-
-## Technology
-
-| Area | Technology |
-|---|---|
-| Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 3, Axios |
-| Backend | Node.js (ES modules), Express 5, JWT, bcryptjs, Zod |
-| Database | MySQL 8.0.16 or later |
-| Email | SMTP via Nodemailer |
-| Image storage | Cloudinary |
-| Background work | BullMQ and Redis (emergency-closure notification jobs) |
-
-## Repository layout
-
-```text
-backend/
-  src/
-    config/         Database, mail, auth/security and migration configuration
-    controllers/    Request handlers for each business area
-    jobs/           Emergency-closure notification worker
-    middleware/     Authentication, permissions, validation and rate limits
-    models/         Authentication data access
-    routes/         HTTP API routes
-    services/       Booking state, queue capacity, scheduled queue, offers
-    test/           Node.js test suite
-  .env.example
-database/
-  schema.sql        Consolidated MySQL schema and guarded upgrade statements
-docs/
-  SRS.md            Software Requirements Specification
-frontend/
-  src/
-    components/     Shared and shop-operation components
-    hooks/          Authentication and application state
-    layouts/        Public, customer, owner, shop and admin layouts
-    pages/          Screens grouped by role
-    services/       API client and image upload client
-  .env.example
+ 
+## Table of contents
+ 
+1. [Why this project](#1-why-this-project)
+2. [Key features](#2-key-features)
+3. [Tech stack and why](#3-tech-stack-and-why)
+4. [System architecture](#4-system-architecture)
+5. [Core workflow](#5-core-workflow)
+6. [Engineering highlights](#6-engineering-highlights)
+7. [Security](#7-security)
+8. [Validation](#8-validation)
+9. [Performance and query optimization](#9-performance-and-query-optimization)
+10. [Project structure](#10-project-structure)
+11. [Database](#11-database)
+12. [API overview](#12-api-overview)
+13. [Getting started](#13-getting-started)
+14. [Environment variables](#14-environment-variables)
+15. [Testing](#15-testing)
+16. [Design decisions and trade-offs](#16-design-decisions-and-trade-offs)
+17. [Known limitations and roadmap](#17-known-limitations-and-roadmap)
+18. [Team](#18-team)
+19. [License](#19-license)
+ 
+---
+ 
+## 1. Why this project
+ 
+Barbershops run on walk-ins. Customers do not know how long they will wait, and shops cannot tell a full day from a quiet one. Prebooked customers get squeezed out when the walk-in crowd arrives early.
+ 
+**Barber Queue Management System (BQMS)** solves this with three ideas:
+ 
+- **Server-trusted booking.** Price, offers and queue capacity are computed on the server. The client is never trusted.
+- **Accepted-only queue.** A booking enters the queue only after the shop verifies the UPI payment, so the queue always reflects real, paid demand.
+- **Fair scheduling.** Scheduled customers are protected: walk-in bookings are limited so that a prebooked slot is never starved, and scheduled customers are pushed into the queue automatically when their time approaches.
+ 
+---
+ 
+## 2. Key features
+ 
+### Customers
+- Browse approved shops with services, barbers, photos, offers and ratings.
+- Book for **yourself or another person** (beneficiary), for now or a scheduled time.
+- Server-generated **price quote**, then pay via the shop's **UPI QR** and submit the reference.
+- Live **queue position, status and ETA** (refreshes every 8 to 10 s).
+- Request service changes, review completed visits, raise complaints.
+- Sign in with **email OTP or password**; profile shows recent bookings, payments, complaints and reviews.
+ 
+### Shop owners, co-owners and staff
+- Create and manage shops, services, barbers, photos, weekly hours and an annual schedule.
+- **Per-barber queue limit** (positive integer, enforced at booking time).
+- Accept or decline payments, advance tickets (*Your Turn, In Service, Completed*), handle no-shows and skips.
+- **Offers and schemes:** promo codes, BOGO and happy-hour pricing.
+- **Emergency closures** and service unavailability with customer notification.
+- **Co-owners** with shop-scoped, permission-based access.
+ 
+### Administrators
+- Approve, reject or suspend shops (5 days, 10 days or permanent; temporary suspensions lift themselves).
+- Platform views for payments, refunds, reviews, customers, security and audit logs.
+- Broadcast messages (in-app and/or email) to one person or a group.
+- **AI-assisted complaint handling:** complaint to LLM-drafted owner email, reviewed by the admin before sending.
+ 
+### Operations
+- **Closure handling:** affected bookings go on hold; each customer chooses *wait* or *refund*; refunds capture a phone number for the shop and admin.
+- Reliable **email via a database outbox** with retries.
+- Automatic **scheduled-to-queue promotion** and **suspension watcher** background workers.
+ 
+---
+ 
+## 3. Tech stack and why
+ 
+| Layer | Technology | Why we chose it |
+|---|---|---|
+| Frontend | **React 19, Vite 8, React Router 7, Tailwind CSS 3, Axios** | Component-based role layouts, fast builds and HMR, utility-first styling, centralised HTTP client with JWT handling. |
+| Backend | **Node.js (ES modules), Express 5** | One language across the stack; async I/O suits polling and email workloads; Express 5 handles async errors natively. |
+| Database | **MySQL 8.0.16+** | Relational integrity for money and bookings: transactions, `SELECT ... FOR UPDATE` row locks, foreign keys, `CHECK` constraints, composite indexes. |
+| Validation | **Zod 4** | Runtime schemas as a single source of truth, with coercion and clear errors. |
+| Auth | **JWT + bcryptjs** | Stateless sessions with short-lived tokens; salted password and OTP hashes. |
+| Email | **Nodemailer (SMTP)** | Provider-agnostic delivery for OTP and notifications. |
+| Images | **Cloudinary + multer + file-type** | Offloads storage and delivery; uploads verified by file signature. |
+| AI | **Groq LLM API** | Fast, low-cost drafting of complaint emails. Only complaint text, shop name and owner name are sent. |
+| Security | **Helmet, CORS allow-list, express-rate-limit** | Defence in depth at the HTTP edge. |
+| Logging | **pino + pino-http** | Fast structured JSON logs. |
+| Background work | **DB-backed outbox and interval workers** | Durable retries without operating Redis or a broker. |
+| Payments | **UPI QR (manual verification)** | Zero gateway fees and no merchant onboarding; shop verifies in its own UPI app. |
+ 
+---
+ 
+## 4. System architecture
+ 
+A three-tier client-server design. Background work runs inside the API process as interval-based workers backed by database tables.
+ 
+```mermaid
+flowchart LR
+  subgraph Users
+    C[Customer]
+    O[Owner / Co-owner / Shop staff]
+    A[Administrator]
+  end
+ 
+  subgraph FE["Frontend (React 19 + Vite)"]
+    R[React Router<br/>role-based layouts]
+    H[Hooks: useAuth, useOwnerStore, useLiveWait]
+    AX[Axios client<br/>JWT, polling 8-10 s]
+  end
+ 
+  subgraph BE["Backend (Node.js + Express 5)"]
+    MW[Middleware: Helmet, CORS, rate limit,<br/>JWT auth, role/permission, Zod]
+    RT[Routes /api/* + Controllers]
+    SV[Services: booking state machine, queue capacity,<br/>closure, suspension, offers, mail, Groq]
+    WK[Background workers:<br/>mail outbox, scheduled queue, suspension watcher]
+  end
+ 
+  subgraph DATA["Data and external services"]
+    DB[(MySQL 8)]
+    CL[Cloudinary<br/>photos, UPI QR]
+    SM[SMTP<br/>OTP and notifications]
+    GQ[Groq LLM<br/>complaint drafts]
+  end
+ 
+  C & O & A --> R --> H --> AX -->|HTTPS REST / JSON| MW --> RT --> SV
+  SV --> DB
+  WK --> DB
+  SV --> CL
+  WK --> SM
+  SV -.-> GQ
 ```
-
-## Prerequisites
-
-- Node.js **20.19+** or **22.12+** and npm.
-- MySQL **8.0.16+**.
-- Redis for the BullMQ-backed emergency-closure notification feature.
-- SMTP credentials for OTP and email notifications.
-- Cloudinary credentials if image upload is required.
-
-## Local setup
-
-1. **Initialize the database.** Run [`database/schema.sql`](database/schema.sql) in MySQL Workbench or with the MySQL command-line client. It creates the `barber_queue` database and is designed to be safe to run again.
-
-   The backend startup checks for SQL files under `database/migrations/`, but this checkout does not include that directory or numbered migration files. Import `database/schema.sql` before starting the API; the migration command is not a substitute for this initial import.
-
-2. **Create backend configuration.** Copy `backend/.env.example` to `backend/.env`, then set the required local values. At minimum configure:
-   - `JWT_SECRET` with a long, random secret.
-   - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`.
-   - `CLIENT_URL` to the frontend origin, normally `http://localhost:5173`.
-   - SMTP settings (`EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_SECURE`, `EMAIL_USER`, `EMAIL_APP_PASSWORD`, and optionally `EMAIL_FROM`) for email OTP.
-   - `ADMIN_EMAIL` for the administrator account.
-   - `REDIS_URL` for background emergency-closure emails.
-   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` for uploads.
-
-   Keep `.env` files private and out of version control. The repository ignores `.env` files; use the example files as templates, not as production credentials.
-
-3. **Create frontend configuration.** Copy `frontend/.env.example` to `frontend/.env`. The default `VITE_API_URL=/api` works with the included Vite proxy when the backend runs on port 4000.
-
-4. **Install dependencies and run the backend** in one terminal:
-
-   ```powershell
-   Set-Location backend
-   npm install
-   npm run dev
-   ```
-
-   The API listens on `http://localhost:4000`; check `http://localhost:4000/api/health`.
-
-5. **Install dependencies and run the frontend** in another terminal:
-
-   ```powershell
-   Set-Location frontend
-   npm install
-   npm run dev
-   ```
-
-   Open the Vite URL, normally `http://localhost:5173`.
-
-On Windows, [`START.bat`](START.bat) opens separate backend and frontend development windows and runs `npm install` in both directories before starting Vite and the API.
-
-## Environment configuration
-
-| File | Key settings |
+ 
+> Diagram images are also available in [`docs/`](docs/) if you add them (architecture and workflow PNGs).
+ 
+---
+ 
+## 5. Core workflow
+ 
+```mermaid
+flowchart TD
+  A[Customer logs in<br/>email OTP / password] --> B[Select shop, services, barber,<br/>date/time and beneficiary]
+  B --> C["POST /payment-quote<br/>server validates shop, offers, queue capacity<br/>returns price"]
+  C --> D["Customer pays via shop UPI QR<br/>submits reference: POST /payment-submit"]
+  D --> E[Booking saved<br/>status = payment_submitted]
+  E --> F{Shop verifies payment<br/>in its UPI app}
+  F -- received --> G["accept: re-check capacity<br/>status = accepted<br/>queue = Waiting / Scheduled"]
+  F -- not found --> H["decline<br/>status = rejected"]
+  G --> I[Audit log + in-app notification<br/>email queued in mail_outbox]
+  H --> I
+  I --> J[Customer polls: position, status, ETA]
+  J --> K[Shop advances: Your Turn, In Service, Completed]
+  K --> L[Customer reviews visit or files complaint]
+```
+ 
+### State machines
+ 
+Illegal transitions are rejected centrally (`services/bookingStateMachine.js`).
+ 
+```mermaid
+stateDiagram-v2
+  [*] --> payment_submitted
+  payment_submitted --> accepted
+  payment_submitted --> rejected
+  payment_submitted --> cancelled
+  payment_submitted --> failed
+```
+ 
+Queue statuses: `Waiting`, `Your Turn`, `In Service`, `Scheduled`, `Prebooked`, `Emergency Closed`, `Completed`, `Skipped`, `No Show`, `Cancelled`.
+ 
+---
+ 
+## 6. Engineering highlights
+ 
+| Area | What is implemented |
 |---|---|
-| `backend/.env` | `PORT`, `CLIENT_URL`, `JWT_SECRET`, `DB_*`, `ADMIN_EMAIL`, `OTP_TTL_MINUTES`, `EMAIL_*`, `CLOUDINARY_*`, `REDIS_URL` |
-| `frontend/.env` | `VITE_API_URL` |
-
-`ALLOW_DEV_OTP=true` is restricted to `NODE_ENV=development`; do not enable it in production. The API requires `JWT_SECRET` at startup. Production CORS configuration requires explicit allowed origins in `CLIENT_URL`.
-
-## API areas
-
-All API routes are under `/api`.
-
+| **Concurrency safety** | Queue capacity is checked inside a transaction with `SELECT ... FOR UPDATE` on the barber row, so two simultaneous bookings cannot overbook. Capacity is re-checked again on accept. |
+| **Idempotency** | A `request_hash` on payment submission prevents duplicate bookings from double-taps or retries. |
+| **Explicit state machines** | Booking and queue statuses use transition tables. Adding a status is a data change, not a logic rewrite. |
+| **Durable async email** | Emails are written to `mail_outbox` (inside the caller's transaction when needed) and sent by a worker: batch of 20, polled every 10 s, up to 5 attempts, with a lease so rows are not double-sent. OTP mail is sent in memory and never stored in plain text. |
+| **Fair scheduling** | Walk-in bookings are limited by scheduled slots; scheduled customers are promoted into the queue automatically. |
+| **Auditability** | Key actions are written to `audit_logs`. |
+| **Operational hygiene** | Fail-fast environment validation, graceful shutdown (HTTP server, workers, DB pool), structured logging, health endpoint at `/api/health`. |
+| **Self-applying schema** | `database/schema.sql` is safe to re-run and applied on startup. |
+ 
+### SOLID and practices in code
+ 
+| Principle | Where |
+|---|---|
+| **Single responsibility** | Routes, controllers, services, models and middleware are separate; each service has one job (`queueCapacityService`, `bookingStateMachine`, `auditLogService`, `mailService`). |
+| **Open / closed** | Status transitions are `Map`s; offers live in separate modules (`bogoOffer`, `happyHour`, `offerEligibility`, `offerDiscount`); `validate()` accepts any Zod schema. |
+| **Liskov substitution** | `AppError` variants (`notFound`, `conflict`, ...) are handled uniformly by one error handler. |
+| **Interface segregation** | Small focused modules and hooks (`useAuth`, `useLiveWait`, `requireRole`). |
+| **Dependency inversion** | Services take `db` / `connection` and `env` as parameters, so they are easy to mock in tests. |
+ 
+---
+ 
+## 7. Security
+ 
+- **HTTP hardening:** Helmet headers; CORS allow-list from `CLIENT_URL` (wildcards refused in production).
+- **Rate limiting:** 300 requests/min on the API, 10/min on login, 5/min on OTP.
+- **Authentication:** JWT with **20-minute** expiry. On **every request** the account status is re-checked in the database, so suspended users and shops lose access immediately.
+- **Credentials:** passwords hashed with bcrypt (cost 12); OTPs stored only as bcrypt hashes with expiry; OTP can be disabled or hidden outside development (`ALLOW_DEV_OTP` is rejected unless `NODE_ENV=development`).
+- **Authorization:** role guards (`customer`, `owner`, `admin`, `shop`, `co_owner`) plus per-shop, per-permission checks for co-owners.
+- **SQL injection:** parameterised queries throughout.
+- **Uploads:** file signature (magic-byte) verification before sending to Cloudinary.
+- **Secrets:** all credentials via environment variables; `.env` is git-ignored; Cloudinary secrets are server-side only.
+- **Data minimisation for AI:** only complaint text, shop name and owner name leave the system.
+ 
+---
+ 
+## 8. Validation
+ 
+- **Request validation:** one `validate()` middleware applies **Zod** schemas to `body`, `query` and `params` (email, phone, OTP, date, time, UPI ID, ratings, complaints, payment quotes, suspension and messaging inputs).
+- **Server-side pricing:** the quote is recomputed on the server; client totals are ignored.
+- **Business rules:** state machines block illegal transitions; queue limits must be positive integers; offers are checked for eligibility and usage.
+- **Database constraints:** `UNIQUE`, foreign keys with explicit `ON DELETE` rules, and `CHECK` constraints (MySQL 8.0.16+).
+- **Frontend validators:** mirrored input checks for instant feedback (never relied upon for security).
+ 
+---
+ 
+## 9. Performance and query optimization
+ 
+| Technique | Detail |
+|---|---|
+| **Bulk inserts** | Photos, services, barbers and barber-service links use a single `INSERT ... VALUES ?` instead of per-row loops. Mail outbox rows are batched too. |
+| **Composite indexes** | e.g. `(shop_id, barber_id, status, queue_status)` for queue lookups, `(status, active, name)` for shop listing, `(shop_id, created_at DESC)` for reviews, `(shop_id, status, starts_at, ends_at)` for schemes. |
+| **Single aggregate query** | Capacity uses one `SUM(CASE ...)` for committed and reserved counts instead of multiple `COUNT` queries. |
+| **Parallelism** | Independent queries and bcrypt hashes run via `Promise.all` (for example the profile page loads four lists concurrently). |
+| **Off the request path** | SMTP latency never blocks an API call: emails go through the outbox worker. |
+| **Idempotent writes** | `INSERT IGNORE` and `ON DUPLICATE KEY UPDATE` where repeated writes are expected. |
+| **Lean reads** | Column-specific `SELECT` and `LIMIT 1` for lookups. |
+ 
+A Redis caching plan (what to cache, what not to, TTLs) is documented in [`CACHING_README.md`](CACHING_README.md).
+ 
+---
+ 
+## 10. Project structure
+ 
+```text
+.
+├── backend/
+│   ├── src/
+│   │   ├── config/         DB pool, mail, auth security, CORS, migrations, schema bootstrap
+│   │   ├── controllers/    Request handlers per domain (shops, bookings, payments, admin, ...)
+│   │   ├── middleware/     auth, role/permission, validate (Zod), rate limit, error handler
+│   │   ├── models/         Data access for authentication and bookings
+│   │   ├── routes/         Express routers mounted under /api
+│   │   ├── schemas/        Zod schemas
+│   │   ├── services/       State machine, queue capacity, scheduling, closures, suspension,
+│   │   │                   offers, mail outbox, audit log, Groq
+│   │   ├── utils/          AppError, money, time, offers, logger, validators
+│   │   └── server.js       App bootstrap, workers, graceful shutdown
+│   └── test/               Node.js test suite (17 files)
+├── frontend/
+│   └── src/
+│       ├── components/     Shared and shop-operation components
+│       ├── hooks/          useAuth, useOwnerStore, useLiveWait
+│       ├── layouts/        Public, Customer, Owner, Shop, Admin
+│       ├── pages/          Screens grouped by role
+│       ├── services/       Axios API client, upload client
+│       └── utils/          ETA, time, validators, permissions
+├── database/schema.sql     Consolidated, re-runnable MySQL schema
+├── docs/SRS.md             Software Requirements Specification
+└── START.bat               One-click dev start (Windows)
+```
+ 
+---
+ 
+## 11. Database
+ 
+MySQL 8, **25 tables** created by `database/schema.sql` (safe to re-run).
+ 
+| Group | Tables |
+|---|---|
+| Identity and access | `users`, `otp_codes`, `shop_co_owners`, `customers` |
+| Shops | `shops`, `shop_photos`, `services`, `barbers`, `barber_services`, `service_unavailability` |
+| Booking and queue | `payment_bookings`, `queue_entries`, `booking_service_edits`, `payments`, `refunds` |
+| Offers | `schemes` |
+| Feedback and support | `booking_reviews`, `reviews`, `complaints` |
+| Operations | `emergency_closures`, `emergency_closure_notifications`, `mail_outbox`, `notifications`, `admin_messages`, `audit_logs` |
+ 
+`payment_bookings` is the heart of the system: it carries booking status, queue status, barber, date, `request_hash` and offer reference, with composite indexes for queue, scheduling and customer lookups.
+ 
+---
+ 
+## 12. API overview
+ 
+All routes live under `/api` (78 endpoints). Health check: `GET /api/health`.
+ 
 | Prefix | Purpose |
 |---|---|
-| `/auth` | OTP, password, shop login, password reset and administrator user listing |
-| `/shops` | Public shop listing; shop, barber, service, co-owner and closure management |
-| `/bookings` | Quotes, payment submissions, booking decisions, queues, UPI settings and service edits |
-| `/schemes` | Shop offers, including discounts, BOGO and happy-hour rules |
-| `/reviews` | Review submission for completed visits |
-| `/complaints` | Customer complaint creation and owner/admin resolution |
-| `/notifications` | Booking/contact email workflows and notification listing |
-| `/uploads` | Validated image uploads |
-| `/admin` | Administrator shop listing |
-| `/health` | Database health check |
-
-Role and shop-scope checks are applied by the API in addition to frontend route guards. The backend is the source of truth for booking quotes, payment submissions, shop approval status, and queue state.
-
-## Development checks
-
-Run commands from the corresponding directory:
-
-```powershell
-# Backend
-npm test
-npm run build
-
-# Frontend
-npm run lint
-npm run build
+| `/api/auth` | OTP request/verify, password login, shop and co-owner login, reset |
+| `/api/shops` | Public listing, shop CRUD, services, barbers, co-owners, closures, unavailability |
+| `/api/bookings` | Quote, payment submit, my bookings, accept/decline, queue actions, service edits, refunds |
+| `/api/schemes` | Offers per shop and management |
+| `/api/reviews` | Create and list reviews |
+| `/api/complaints` | Create, route and update complaints |
+| `/api/profile` | Profile and recent activity |
+| `/api/notifications` | In-app notifications |
+| `/api/uploads` | Validated image uploads |
+| `/api/admin` | Overview, shops, payments, refunds, reviews, customers, audit logs, messages |
+ 
+Errors use a consistent JSON shape through a central error handler (`AppError` with codes such as `QUEUE_FULL`, `INVALID_BOOKING_TRANSITION`).
+ 
+---
+ 
+## 13. Getting started
+ 
+### Prerequisites
+ 
+- Node.js **20.19+** or **22.12+** and npm
+- MySQL **8.0.16+**
+- SMTP credentials (for example a Gmail app password) for OTP and notifications
+- Optional: Cloudinary account (uploads), Groq API key (AI complaint drafts)
+ 
+### 1. Clone
+ 
+```bash
+git clone <your-repository-url>
+cd Barber-Queue-Management-System
 ```
-
-`npm run build` in the backend performs a Node.js syntax check of the server entry point.
-
-## Data and implementation notes
-
-- MySQL stores accounts, shops, barbers, services, offers, bookings, queue states, complaints, reviews, notifications, and audit records. `payment_bookings` is the active combined booking/payment/queue record; legacy `queue_entries`, `payments`, `refunds`, and `reviews` tables remain for compatibility.
-- Passwords and OTP codes are stored as hashes. API access tokens are short-lived JWTs. The browser keeps the authentication token in `sessionStorage`; some UI state and the last-known wait display are cached in `localStorage`.
-- Shop photos, barber photos, and payment QR images are uploaded to Cloudinary through the backend.
-- SMTP is needed to deliver OTP and customer email. Redis/BullMQ handles retryable emergency-closure email jobs; the scheduled queue worker runs in the backend process.
-- The database uses UTC sessions; booking UI date selection is based on India local time. Prices are displayed in Indian rupees (INR).
-
-## License
-
-No license file is currently included in this repository. Confirm project licensing before redistribution.
->>>>>>> bfa3afb5cf434bbb3778ef1b8a5b45bf209928e5
+ 
+### 2. Backend
+ 
+```bash
+cd backend
+cp .env.example .env        # then fill in values (see section 14)
+npm install
+npm run dev                 # API on http://localhost:4000
+```
+ 
+The schema in `database/schema.sql` is applied automatically on start. You can also run it manually in MySQL Workbench or the `mysql` CLI. Verify with:
+ 
+```bash
+curl http://localhost:4000/api/health      # {"ok":true}
+```
+ 
+### 3. Frontend
+ 
+```bash
+cd frontend
+cp .env.example .env        # VITE_API_URL=/api works with the Vite proxy
+npm install
+npm run dev                 # http://localhost:5173
+```
+ 
+### Windows shortcut
+ 
+Double-click `START.bat` to install and start both servers in separate windows.
+ 
+### Scripts
+ 
+| Where | Command | What it does |
+|---|---|---|
+| backend | `npm run dev` | Start API with `--watch` |
+| backend | `npm start` | Start API |
+| backend | `npm test` | Run the Node.js test suite |
+| backend | `npm run build` | Syntax check (`node --check`) |
+| backend | `npm run migrate` | Run migrations |
+| frontend | `npm run dev` | Vite dev server with `/api` proxy |
+| frontend | `npm run build` | Production build |
+| frontend | `npm run lint` | oxlint |
+ 
+---
+ 
+## 14. Environment variables
+ 
+### `backend/.env`
+ 
+| Variable | Required | Description |
+|---|:---:|---|
+| `PORT` | no | API port (default `4000`) |
+| `CLIENT_URL` | yes | Allowed frontend origin(s), comma-separated. No `*` in production. |
+| `JWT_SECRET` | **yes** | Long random secret; the server refuses to start without it. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | yes | MySQL connection |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_SECURE`, `EMAIL_USER`, `EMAIL_APP_PASSWORD`, `EMAIL_FROM` | yes | SMTP for OTP and notifications |
+| `ADMIN_EMAIL` | yes | Administrator account email |
+| `OTP_TTL_MINUTES` | no | OTP validity (default `5`) |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for uploads | Server-side only |
+| `GROQ_API_KEY`, `GROQ_MODEL` | no | AI complaint drafts. Without a key, a plain template is used. |
+| `ALLOW_DEV_OTP` | no | Dev-only OTP logging fallback. Rejected unless `NODE_ENV=development`. |
+ 
+### `frontend/.env`
+ 
+| Variable | Description |
+|---|---|
+| `VITE_API_URL` | API base URL. `/api` works with the included Vite proxy. |
+ 
+> Never commit `.env` files. Never put secrets in `frontend/.env`.
+ 
+---
+ 
+## 15. Testing
+ 
+The backend ships with **17 test files** (92 tests) using the built-in Node.js test runner, covering the state machine, queue capacity and outbox, scheduled queue, closures, offers (BOGO, happy hour, eligibility, discount), payments, mail and AI, security, validation and error handling, and server bootstrap.
+ 
+```bash
+cd backend
+JWT_SECRET=any-test-secret npm test        # Linux / macOS
+$env:JWT_SECRET="any-test-secret"; npm test   # PowerShell
+```
+ 
+`JWT_SECRET` must be set (or present in `.env`) because the bootstrap and security tests start the app.
+ 
+---
+ 
+## 16. Design decisions and trade-offs
+ 
+| Decision | Reason | Trade-off |
+|---|---|---|
+| **UPI QR with manual shop verification** instead of a payment gateway | No fees, no merchant onboarding, works for small shops today | Not automatic; shop must confirm each payment |
+| **Polling (8 to 10 s)** instead of WebSockets | Simple, proxy-friendly, easy to scale statelessly | Slight delay; more requests |
+| **DB outbox and interval workers** instead of Redis/BullMQ | Durable, transactional with the booking, one less service to run | Polling latency; not horizontally leader-elected |
+| **Row locks in MySQL** for capacity | Strong correctness for overbooking | Contention under extreme load on one barber |
+| **Accepted-only queue** | Queue reflects verified, paid demand | One extra step for the shop |
+| **Auth status re-check per request** | Instant revocation of suspended accounts | One lookup per request (a short-TTL cache is the planned fix) |
+ 
+---
+ 
+## 17. Known limitations and roadmap
+ 
+**Current limitations**
+- Payments are not verified automatically; the shop confirms them.
+- Queue views refresh by polling; there is no WebSocket connection.
+- The access token is kept in `sessionStorage`.
+- Background workers run inside the API process (single-instance assumption).
+- `jobs/emergencyClosureQueue.js` is a legacy BullMQ file; the live path uses the DB outbox.
+ 
+**Roadmap**
+- [ ] Realtime updates via WebSocket / SSE
+- [ ] UPI gateway with webhook-based auto-verification
+- [ ] Refresh tokens with `httpOnly` cookies
+- [ ] Redis caching for auth state, shop listing and live queue (see [`CACHING_README.md`](CACHING_README.md)), plus Redis-backed rate limits
+- [ ] Learned service-duration model for smarter ETA
+- [ ] SMS / WhatsApp / push notifications and a PWA
+- [ ] Docker, CI/CD and load tests
+ 
+---
+ 
+## 18. Team
+ 
+| # | Name |
+|---|---|
+| 1 | Nihal Rahangdale |
+| 2 | Durgaprasad Girepunje |
+| 3 | Pranusha Birhade |
+| 4 | Aditi Avhad |
+ 
+For the full requirements, roles and system boundaries, see the [Software Requirements Specification](docs/SRS.md).
+ 
+---
+ 
+## 19. License
+ 
+Educational project. All rights reserved by the authors unless a `LICENSE` file states otherwise.
+ 
