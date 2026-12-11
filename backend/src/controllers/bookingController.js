@@ -15,6 +15,7 @@ import { executeBookingAcceptance } from "../services/bookingAcceptService.js";
 import { validateQueueCapacity } from "../services/queueCapacityService.js";
 import { writeAuditLog } from "../services/auditLogService.js";
 import { recordBookingTransition } from "../services/bookingStateMachine.js";
+import { reconcileQueueTurn } from "../services/queueTurnService.js";
 import { jsonArray } from "../utils/json.js";
 import { money } from "../utils/money.js";
 import {
@@ -22,6 +23,7 @@ import {
   minutesUntilAppointment,
 } from "../utils/time.js";
 import { AppError } from "../utils/AppError.js";
+import { isValidPhone, normalizePhone } from "../utils/validators.js";
 
 const SERVICE_EDIT_QUEUE_STATUSES = ["Waiting", "Your Turn"];
 const ACTIVE_QUEUE_STATUSES = new Set([
@@ -99,6 +101,12 @@ async function setQueueStatusWithCapacity(
       });
     }
     await connection.query(updateSql, updateParams);
+    await reconcileQueueTurn(connection, {
+      shopId: booking.shopId,
+      barberId: booking.barberId,
+      actorId: actor?.sub,
+      actorRole: actor?.role || "system",
+    });
     await connection.commit();
   } catch (error) {
     await connection.rollback().catch(() => {});
@@ -1119,6 +1127,24 @@ export async function listQueue(req, res) {
         ]),
       ).values(),
     ];
+    for (const { shopId, barberId } of queueScopes) {
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        await reconcileQueueTurn(connection, {
+          shopId,
+          barberId,
+          actorId: req.user.sub,
+          actorRole: req.user.role,
+        });
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback().catch(() => {});
+        throw error;
+      } finally {
+        connection.release();
+      }
+    }
     const scopeSql = queueScopes
       .map(() => "(b.shop_id=? AND b.barber_id=?)")
       .join(" OR ");
@@ -1165,6 +1191,35 @@ export async function listQueue(req, res) {
     }
   } else {
     const { sql, params } = scope(req);
+    if (canManageQueue) {
+      const [barbers] = await pool.query(
+        `SELECT DISTINCT b.shop_id,b.barber_id
+         FROM payment_bookings b
+         JOIN shops s ON s.id=b.shop_id
+         WHERE b.status='accepted' AND b.deleted_at IS NULL
+           AND b.queue_status IN ('Waiting','Your Turn','In Service')
+           AND ${sql}`,
+        params,
+      );
+      for (const { shop_id: shopId, barber_id: barberId } of barbers) {
+        const connection = await pool.getConnection();
+        try {
+          await connection.beginTransaction();
+          await reconcileQueueTurn(connection, {
+            shopId,
+            barberId,
+            actorId: req.user.sub,
+            actorRole: req.user.role,
+          });
+          await connection.commit();
+        } catch (error) {
+          await connection.rollback().catch(() => {});
+          throw error;
+        } finally {
+          connection.release();
+        }
+      }
+    }
     rows = await findBookings(
       `b.status='accepted' AND b.queue_status <> 'Prebooked' AND ${sql}`,
       params,
@@ -1177,7 +1232,42 @@ export async function listQueue(req, res) {
     }
   }
 
-  res.json(await hydrateBookings(rows));
+  const hydrated = await hydrateBookings(rows);
+  res.json(isCustomer ? hydrated.map((b) => redactForCustomer(b, req.user.sub)) : hydrated);
+}
+
+/**
+ * A customer sees the whole queue of their barber (to know their position and
+ * wait), but only the token, status and duration of other people's tickets:
+ * no names, contact details, services or amounts.
+ */
+export function redactForCustomer(booking, customerId) {
+  if (booking.customerId === customerId) return booking;
+  return {
+    id: booking.id,
+    shopId: booking.shopId,
+    barberId: booking.barberId,
+    queueId: booking.queueId,
+    token: booking.token,
+    status: booking.status,
+    queueStatus: booking.queueStatus,
+    queuePosition: booking.queuePosition,
+    durationMinutes: booking.durationMinutes,
+    bookingDate: booking.bookingDate,
+    scheduledTime: booking.scheduledTime,
+    isSameDayScheduled: booking.isSameDayScheduled,
+    acceptedAt: booking.acceptedAt,
+    skippedAt: booking.skippedAt,
+    skipCount: booking.skipCount,
+    customerId: null,
+    customerName: "Another customer",
+    beneficiary: {},
+    services: [],
+    freeServices: [],
+    serviceIds: [],
+    amount: 0,
+    totalAmount: 0,
+  };
 }
 
 export async function setQueueStatus(req, res) {
@@ -1249,13 +1339,18 @@ export async function setQueueStatus(req, res) {
         });
       const choice = action === "closure_wait" ? "wait" : "refund";
       if (action === "closure_refund") {
+        const refundPhone = normalizePhone(req.body?.refundPhone);
+        if (!isValidPhone(refundPhone))
+          return res.status(400).json({
+            message: "Enter the 10-digit mobile number the refund should be sent to.",
+          });
         await setQueueStatusWithCapacity(
           booking,
           "Cancelled",
           `UPDATE payment_bookings
-           SET closure_choice='refund',queue_status='Cancelled',refund_status='requested'
+           SET closure_choice='refund',queue_status='Cancelled',refund_status='requested',refund_phone=?
            WHERE id=? AND status='accepted' AND queue_status='Emergency Closed'`,
-          [booking.id],
+          [refundPhone, booking.id],
           req.user,
           "emergency_closure_refund_requested",
         );
@@ -1360,9 +1455,9 @@ export async function setQueueStatus(req, res) {
       );
       return res.json({ booking: fresh, action });
     }
-    if (action === "requeue" && current !== "Your Turn")
+    if ((action === "requeue" || action === "swap") && current !== "Your Turn")
       return res.status(409).json({
-        message: "These actions are available only when it is your turn.",
+        message: "You can change your position only when it is your turn.",
       });
     if (
       action === "remove" &&
@@ -1381,6 +1476,10 @@ export async function setQueueStatus(req, res) {
 
     try {
       await connection.beginTransaction();
+      await connection.query(
+        "SELECT id FROM barbers WHERE id=? AND shop_id=? FOR UPDATE",
+        [booking.barberId, booking.shopId],
+      );
 
       if (action === "swap") {
         const requestedPosition = Number(req.body?.targetPosition);
@@ -1470,6 +1569,12 @@ export async function setQueueStatus(req, res) {
           [booking.id],
         );
       }
+      await reconcileQueueTurn(connection, {
+        shopId: booking.shopId,
+        barberId: booking.barberId,
+        actorId: req.user.sub,
+        actorRole: req.user.role,
+      });
       await connection.commit();
     } catch (error) {
       await connection.rollback();

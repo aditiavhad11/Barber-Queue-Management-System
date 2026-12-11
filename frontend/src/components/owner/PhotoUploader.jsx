@@ -82,7 +82,7 @@ export default function PhotoUploader({ photos, onChange, error }) {
           </span>
         </button>
       </div>
-      <input
+      <input name="fileField" aria-label="file field"
         ref={ref}
         type="file"
         multiple

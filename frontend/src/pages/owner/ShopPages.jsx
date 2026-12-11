@@ -27,7 +27,7 @@ import { to12Hour, from12Hour } from "../../utils/time";
 import { notifyError } from "../../utils/toast";
 import { isValidShopName, isValidPhone } from "../../utils/validators";
 const SaveBar = ({ dirty, onSave, onCancel, saved }) => (
-  <div className="flex items-center gap-3 mt-6">
+  <div className="flex flex-wrap items-center gap-3 mt-4">
     <button className="btn" disabled={!dirty} onClick={onSave}>
       Save changes
     </button>
@@ -100,7 +100,7 @@ export function Overview() {
         <img
           src={prim.url}
           alt=""
-          className="w-full aspect-[21/9] object-cover rounded-md border border-khaki"
+          className="w-full aspect-[21/7] object-cover rounded-md border border-khaki"
         />
       )}
       <div className="flex flex-wrap items-start justify-between gap-3 mt-5">
@@ -130,12 +130,9 @@ export function Overview() {
         )}
       </div>
       <p className="text-xs text-coffee/60 mt-2">
-        Shop open/closed is separate from each barber's availability and each
-        service's enabled state.
-      </p>
-      <p className="text-xs text-coffee/60 mt-1">
-        Regular hours are {shop.hours.open} - {shop.hours.close}. You can
-        manually open or close the shop whenever operations require it.
+        Regular hours are {shop.hours.open} - {shop.hours.close}; you can
+        manually open or close the shop when needed. Shop status is separate
+        from each barber's availability and each service's enabled state.
       </p>
 
       {shop.status === "approved" && (
@@ -151,7 +148,7 @@ export function Overview() {
         />
       )}
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5 mt-6 items-stretch">
+      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 items-stretch">
         <div className="ov-card">
           <div className="label mb-3">Barbers</div>
           <div className="font-serif text-5xl">{barbers.length}</div>
@@ -597,7 +594,7 @@ export function Policies() {
           saved={x.saved}
         />
         {sessionRole === "owner" && mine.length > 1 && (
-          <div className="pt-4 border-t border-khaki">
+          <div className="md:col-span-2 pt-4 border-t border-khaki">
             <button
               type="button"
               className="btn-ghost"

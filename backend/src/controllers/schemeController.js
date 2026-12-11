@@ -207,7 +207,7 @@ export async function listShopSchemes(req, res) {
   const [shops] = await pool.query("SELECT id FROM shops WHERE id=? AND status='approved' AND active=1 LIMIT 1", [shopId]);
   if (!shops.length) return res.status(404).json({ message: "Shop not found." });
   const [rows] = await pool.query(`${SELECT_SCHEME} WHERE shop_id=? AND status='active'
-    AND starts_at<=UTC_TIMESTAMP() AND ends_at>=UTC_TIMESTAMP() ORDER BY starts_at DESC`, [shopId]);
+    AND ends_at>=UTC_TIMESTAMP() ORDER BY starts_at DESC`, [shopId]);
   const [history] = await pool.query(
     `SELECT status,queue_status FROM payment_bookings
      WHERE customer_id=? AND status IN ('accepted','paid') AND queue_status='Completed' LIMIT 1`,

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import mysql from "mysql2/promise";
 import { pool } from "./db.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -20,6 +21,51 @@ function parseSqlStatements(sqlContent) {
       const cleaned = stmt.replace(/^--.*$/gm, "").trim();
       return cleaned.length > 0;
     });
+}
+
+const SCHEMA_FILE = path.resolve(__dirname, "../../../database/schema.sql");
+
+/**
+ * Applies database/schema.sql, which is written to be safe to re-run: missing
+ * tables, columns and indexes are added and existing data is left alone.
+ * Runs on a one-off connection that allows multiple statements.
+ */
+export async function applySchemaFile(file = SCHEMA_FILE) {
+  let sql;
+  try {
+    sql = await fs.readFile(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return false;
+    throw err;
+  }
+  // The file selects its own database; use the one from .env instead.
+  sql = sql.replace(/^\s*CREATE DATABASE[^;]*;/im, "").replace(/^\s*USE\s+\w+\s*;/im, "");
+  const settings = {
+    host: (process.env.DB_HOST || "localhost").trim(),
+    port: Number(process.env.DB_PORT || 3306),
+    user: (process.env.DB_USER || "root").trim(),
+    password: process.env.DB_PASSWORD || "",
+    multipleStatements: true,
+  };
+  const dbName = (process.env.DB_NAME || "barber_queue").trim().replace(/[^\w$]/g, "");
+  let connection;
+  try {
+    connection = await mysql.createConnection({ ...settings, database: dbName });
+  } catch (error) {
+    if (error.code !== "ER_BAD_DB_ERROR") throw error;
+    // First run: create the (empty) database, then connect to it.
+    const admin = await mysql.createConnection(settings);
+    await admin.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    await admin.end();
+    connection = await mysql.createConnection({ ...settings, database: dbName });
+  }
+  try {
+    await connection.query("SET time_zone = '+00:00'");
+    await connection.query(sql);
+    return true;
+  } finally {
+    await connection.end();
+  }
 }
 
 /**

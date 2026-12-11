@@ -62,7 +62,7 @@ const groups = [
     items: [
       ["/admin/complaints", "Complaints", MessageSquareWarning],
       ["/admin/reviews", "Reviews", Star],
-      ["/admin/notifications", "Notifications", Bell],
+      ["/admin/notifications", "Messages", Bell],
     ],
   },
   {

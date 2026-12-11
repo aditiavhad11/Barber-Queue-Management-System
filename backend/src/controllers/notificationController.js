@@ -1,9 +1,7 @@
 import { pool } from "../config/db.js";
-import {
-  sendCustomerContactEmail,
-  sendBookingNotificationEmail,
-  emailConfigured,
-} from "../config/mail.js";
+import { emailConfigured } from "../config/mail.js";
+import { kickMailWorker, queueMail } from "../services/mailService.js";
+import { bookingNotificationTemplate, customerContactTemplate } from "../services/mailTemplates.js";
 
 export async function contactCustomer(req, res) {
   const {
@@ -32,8 +30,10 @@ export async function contactCustomer(req, res) {
     "INSERT INTO notifications(id,user_id,tone,text) VALUES (UUID(),?,?,?)",
     [customerId, "info", String(message).trim()],
   );
-  if (emailConfigured) {
-    await sendCustomerContactEmail(recipientEmail || customer.email, {
+  // Queued, not sent inline: the owner's click returns at once.
+  await queueMail(pool, {
+    to: recipientEmail || customer.email,
+    ...customerContactTemplate({
       customerName: recipientName || customer.name,
       shopName,
       token,
@@ -41,9 +41,10 @@ export async function contactCustomer(req, res) {
       services,
       status,
       message,
-    });
-  }
-  res.json({ ok: true, emailSent: emailConfigured });
+    }),
+  });
+  kickMailWorker();
+  res.json({ ok: true, emailQueued: true });
 }
 
 export async function bookingNotification(req, res) {
@@ -68,19 +69,13 @@ export async function bookingNotification(req, res) {
     ? `${bookedBy || "A customer"} booked a slot for you at ${shopName || "Barber Queue"}.`
     : `Your booking #${token || ""} is confirmed.`;
 
-  if (emailConfigured)
-    await sendBookingNotificationEmail(recipientEmail, {
-      recipientName,
-      bookedBy,
-      shopName,
-      token,
-      barber,
-      services,
-      amount,
-      forSomeoneElse,
-    });
+  await queueMail(pool, {
+    to: String(recipientEmail).trim(),
+    ...bookingNotificationTemplate({ recipientName, bookedBy, shopName, token, barber, services, amount, forSomeoneElse }),
+  });
+  kickMailWorker();
 
-  res.json({ ok: true, emailSent: emailConfigured, message: subjectText });
+  res.json({ ok: true, emailQueued: true, message: subjectText });
 }
 
 // Payment and booking notifications saved in MySQL (ref_id is the booking id). Scoped by role.
@@ -91,7 +86,7 @@ export async function listMyNotifications(req, res) {
 
   if (role === "customer") {
     sql =
-      "SELECT id,shop_id,tone,text,created_at FROM notifications WHERE user_id=? AND ref_id IS NOT NULL ORDER BY created_at DESC LIMIT 50";
+      "SELECT id,shop_id,tone,text,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50";
     params = [sub];
   } else if (role === "shop") {
     sql =
@@ -99,8 +94,8 @@ export async function listMyNotifications(req, res) {
     params = [sub];
   } else if (role === "owner") {
     sql =
-      "SELECT n.id,n.shop_id,n.tone,n.text,n.created_at FROM notifications n JOIN shops s ON s.id=n.shop_id WHERE s.owner_id=? AND n.ref_id IS NOT NULL ORDER BY n.created_at DESC LIMIT 50";
-    params = [sub];
+      "SELECT n.id,n.shop_id,n.tone,n.text,n.created_at FROM notifications n LEFT JOIN shops s ON s.id=n.shop_id WHERE n.user_id=? OR s.owner_id=? ORDER BY n.created_at DESC LIMIT 50";
+    params = [sub, sub];
   } else return res.json([]);
   const [rows] = await pool.query(sql, params);
   res.json(
@@ -112,4 +107,18 @@ export async function listMyNotifications(req, res) {
       createdAt: new Date(r.created_at).toISOString(),
     })),
   );
+}
+
+// Customers, owners and shop logins can remove a notification that belongs to them.
+export async function deleteMyNotification(req, res) {
+  const { role, sub } = req.user;
+  const sql =
+    role === "customer"
+      ? "DELETE FROM notifications WHERE id=? AND user_id=?"
+      : role === "shop"
+        ? "DELETE FROM notifications WHERE id=? AND shop_id=?"
+        : "DELETE n FROM notifications n LEFT JOIN shops s ON s.id=n.shop_id WHERE n.id=? AND (n.user_id=? OR s.owner_id=?)";
+  const params = role === "owner" ? [req.params.id, sub, sub] : [req.params.id, sub];
+  await pool.query(sql, params);
+  res.json({ ok: true });
 }

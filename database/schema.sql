@@ -23,7 +23,7 @@
 
 -- DANGER: uncomment ONLY for a throwaway local dev reset. It wipes ALL data
 -- and contradicts the "safe to re-run" guarantee above.
--- DROP DATABASE IF EXISTS barber_queue;
+    -- DROP DATABASE IF EXISTS barber_queue;
 
 CREATE DATABASE IF NOT EXISTS barber_queue CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE barber_queue;
@@ -439,6 +439,43 @@ CREATE TABLE IF NOT EXISTS emergency_closure_notifications (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
+-- 6b. MAIL OUTBOX + ADMIN MESSAGES
+-- Every outgoing email (OTP, closures, admin mail) is first written here and
+-- then sent by a small in-process worker, so API requests never wait on SMTP.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS mail_outbox (
+  id CHAR(36) PRIMARY KEY,
+  to_email VARCHAR(190) NOT NULL,
+  subject VARCHAR(255) NOT NULL,
+  body_text TEXT NOT NULL,
+  status ENUM('pending','sent','failed') NOT NULL DEFAULT 'pending',
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  last_error VARCHAR(255) NULL,
+  send_after DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  sent_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_mail_pending (status, send_after)
+) ENGINE=InnoDB;
+
+-- Messages written by an admin (in-app + email) and AI-assisted complaint mails.
+CREATE TABLE IF NOT EXISTS admin_messages (
+  id CHAR(36) PRIMARY KEY,
+  admin_id CHAR(36) NOT NULL,
+  recipient_id CHAR(36) NULL,
+  recipient_role ENUM('customer','owner') NULL,
+  complaint_id CHAR(36) NULL,
+  subject VARCHAR(190) NOT NULL,
+  body TEXT NOT NULL,
+  ai_generated TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_admin_msg_created (created_at),
+  INDEX idx_admin_msg_complaint (complaint_id)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
 -- 7. LEGACY / DEPRECATED TABLES  (DO NOT USE IN NEW FEATURES)
 -- Kept only for historical backwards compatibility. The active system uses
 --   queue_entries / payments -> payment_bookings
@@ -726,6 +763,40 @@ SET @ddl := IF(LOWER(@resolved_by_type)='char(64)', 'SELECT 1',
   'ALTER TABLE booking_service_edits MODIFY COLUMN resolved_by CHAR(64) NULL');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- ---- users (phone number for profile + refunds) -------------------------
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='phone');
+SET @ddl := IF(@c=0, 'ALTER TABLE users ADD COLUMN phone VARCHAR(20) NULL', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- shops (admin suspension: temporary or permanent) -----------------
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shops' AND COLUMN_NAME='suspended_until');
+SET @ddl := IF(@c=0, 'ALTER TABLE shops ADD COLUMN suspended_until DATETIME NULL', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shops' AND COLUMN_NAME='suspension_reason');
+SET @ddl := IF(@c=0, 'ALTER TABLE shops ADD COLUMN suspension_reason VARCHAR(255) NULL', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- payment_bookings (phone number the refund must be sent to) -------
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND COLUMN_NAME='refund_phone');
+SET @ddl := IF(@c=0, 'ALTER TABLE payment_bookings ADD COLUMN refund_phone VARCHAR(20) NULL', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_bookings' AND COLUMN_NAME='closure_reason');
+SET @ddl := IF(@c=0, 'ALTER TABLE payment_bookings ADD COLUMN closure_reason VARCHAR(255) NULL', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- complaints (admin handling note) ---------------------------------
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='complaints' AND COLUMN_NAME='admin_note');
+SET @ddl := IF(@c=0, 'ALTER TABLE complaints ADD COLUMN admin_note VARCHAR(255) NULL', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- emergency_closures: closures can now come from an annual schedule or an admin
+SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='emergency_closures' AND COLUMN_NAME='source');
+SET @ddl := IF(@c=0, 'ALTER TABLE emergency_closures ADD COLUMN source ENUM(''owner'',''annual'',''admin'') NOT NULL DEFAULT ''owner''', 'SELECT 1');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---- mail outbox index for the retry scan -----------------------------
 -- =====================================================================
 -- PART 3 : DATA BACKFILLS (guarded, safe to re-run)
 -- =====================================================================

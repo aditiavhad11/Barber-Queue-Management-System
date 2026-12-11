@@ -113,7 +113,7 @@ export default function CustomerReviews() {
                       </button>
                     ))}
                   </div>
-                  <textarea
+                  <textarea name="howWasYourVisit" aria-label="How was your visit?"
                     className="input"
                     rows={3}
                     placeholder="How was your visit?"

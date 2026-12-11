@@ -13,17 +13,7 @@ import {
   nowTimeIST,
   todayIST,
 } from "../src/utils/time.js";
-import {
-  createRedisConnectionOptions,
-  emergencyClosureJobId,
-  enqueuePendingEmergencyClosureNotifications,
-  processEmergencyClosureNotificationJob,
-  stopEmergencyClosureWorker,
-} from "../src/jobs/emergencyClosureQueue.js";
-
-test.after(async () => {
-  await stopEmergencyClosureWorker();
-});
+import { processMailBatch, MAX_ATTEMPTS } from "../src/services/mailService.js";
 
 function createCapacityDatabase(queueLimit) {
   const bookings = [];
@@ -189,89 +179,27 @@ test("booking acceptance commits or rolls back and always releases its connectio
   assert.deepEqual(failedConnection.calls, ["begin", "rollback", "release"]);
 });
 
-test("closure email retries skip recipients already marked sent", async () => {
-  const outbox = [
-    { id: "booking-1", email: "one@example.test", emailSent: false },
-    { id: "booking-2", email: "two@example.test", emailSent: false },
+test("mail outbox sends due mail, retries failures and gives up after MAX_ATTEMPTS", async () => {
+  const rows = [
+    { id: "m1", to_email: "one@example.test", subject: "s", body_text: "b", attempts: 0, status: "pending" },
+    { id: "m2", to_email: "two@example.test", subject: "s", body_text: "b", attempts: MAX_ATTEMPTS - 1, status: "pending" },
   ];
-  const sentTo = [];
-  let failSecond = true;
   const query = async (sql, params = []) => {
-    if (String(sql).startsWith("SELECT n.booking_id"))
-      return [outbox.filter((row) => !row.emailSent).map(({ id, email }) => ({ id, email }))];
-    if (String(sql).includes("UPDATE emergency_closure_notifications")) {
-      const row = outbox.find((item) => item.id === params[1]);
-      if (!row.emailSent) {
-        row.emailSent = true;
-        return [{ affectedRows: 1 }];
-      }
-      return [{ affectedRows: 0 }];
-    }
-    throw new Error("Unexpected outbox query.");
+    if (sql.includes("SELECT id, to_email")) return [rows.filter((r) => r.status === "pending")];
+    const row = rows.find((r) => r.id === params[params.length - 1] || r.id === params[0]);
+    if (sql.includes("SET attempts=attempts+1")) return [{ affectedRows: row.attempts === params[1] ? 1 : 0 }];
+    if (sql.includes("status='sent'")) { row.status = "sent"; return [{}]; }
+    if (sql.includes("SET status=?")) { row.status = params[0]; return [{}]; }
+    throw new Error("Unexpected query " + sql);
   };
-  const sendEmail = async (email) => {
-    sentTo.push(email);
-    if (email === "two@example.test" && failSecond) {
-      failSecond = false;
-      throw new Error("temporary SMTP failure");
-    }
+  const send = async ({ to }) => {
+    if (to === "two@example.test") throw new Error("smtp down");
     return true;
   };
-  const event = { shopId: "shop-1", closure: { id: "closure-1", reason: "repair" } };
-  await assert.rejects(processEmergencyClosureNotificationJob(event, { query, sendEmail }), /temporary SMTP failure/);
-  const result = await processEmergencyClosureNotificationJob(event, { query, sendEmail });
-  assert.deepEqual(sentTo, ["one@example.test", "two@example.test", "two@example.test"]);
-  assert.equal(result.bookingsProcessed, 1);
-  assert.equal(outbox.every((row) => row.emailSent), true);
-});
-
-test("closure reconciliation deduplicates jobs and retries failed Redis jobs", async () => {
-  const jobId = emergencyClosureJobId("shop-1", "closure-1");
-  const jobs = new Map();
-  let addCount = 0;
-  let retryCount = 0;
-  let failAdd = false;
-  const queue = {
-    async getJob(id) { return jobs.get(id) || null; },
-    async add(name, data, options) {
-      addCount += 1;
-      if (failAdd) throw new Error("Redis unavailable");
-      jobs.set(options.jobId, {
-        async getState() { return "waiting"; },
-      });
-      return { id: options.jobId };
-    },
-  };
-  const query = async () => [[{
-    id: "closure-1",
-    shop_id: "shop-1",
-    reason: "repair",
-    start_at: new Date(),
-    end_at: null,
-  }]];
-  assert.equal(await enqueuePendingEmergencyClosureNotifications({ query, queue }), 1);
-  assert.equal(await enqueuePendingEmergencyClosureNotifications({ query, queue }), 0);
-  assert.equal(addCount, 1);
-
-  jobs.set(jobId, {
-    async getState() { return "failed"; },
-    async retry(state) { assert.equal(state, "failed"); retryCount += 1; },
-  });
-  assert.equal(await enqueuePendingEmergencyClosureNotifications({ query, queue }), 1);
-  assert.equal(retryCount, 1);
-
-  jobs.delete(jobId);
-  failAdd = true;
-  await assert.rejects(enqueuePendingEmergencyClosureNotifications({ query, queue }), /Redis unavailable/);
-  failAdd = false;
-  assert.equal(await enqueuePendingEmergencyClosureNotifications({ query, queue }), 1);
-});
-
-test("Redis connection retries with capped backoff and stops retrying in tests", () => {
-  const options = createRedisConnectionOptions({ NODE_ENV: "production" });
-  assert.equal(options.retryStrategy(1), 1000);
-  assert.equal(options.retryStrategy(100), 30000);
-  assert.equal(createRedisConnectionOptions({ NODE_ENV: "test" }).retryStrategy(1), null);
+  const result = await processMailBatch({ query, send });
+  assert.equal(result.sent, 1);
+  assert.equal(rows[0].status, "sent");
+  assert.equal(rows[1].status, "failed");
 });
 
 test("application and database timezones agree across IST midnight", () => {

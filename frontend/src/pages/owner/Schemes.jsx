@@ -38,6 +38,12 @@ const localInput = (value) => {
   const pad = (part) => String(part).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+const minimumEndDateTime = (start, fallback) => {
+  const minimum = start ? new Date(start) : new Date(fallback);
+  if (Number.isNaN(minimum.getTime())) return localInput(new Date());
+  if (start) minimum.setMinutes(minimum.getMinutes() + 1);
+  return localInput(minimum);
+};
 const toApiDate = (value) => value ? new Date(value).toISOString() : "";
 const dateLabel = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Not scheduled";
 const WEEKDAYS = [{ id: "Mon", label: "Monday" }, { id: "Tue", label: "Tuesday" }, { id: "Wed", label: "Wednesday" }, { id: "Thu", label: "Thursday" }, { id: "Fri", label: "Friday" }, { id: "Sat", label: "Saturday" }, { id: "Sun", label: "Sunday" }];
@@ -123,6 +129,9 @@ export default function Schemes() {
   const [message, setMessage] = useState("");
   const [dateError, setDateError] = useState("");
   const [happyHourError, setHappyHourError] = useState("");
+  const [minimumStartDateTime, setMinimumStartDateTime] = useState(() =>
+    localInput(new Date()),
+  );
   const { confirm, dialog: confirmationDialog } = useConfirmDialog();
 
   useEffect(() => {
@@ -137,6 +146,7 @@ export default function Schemes() {
   }, [currentShopId]);
 
   const beginEdit = (scheme = null) => {
+    setMinimumStartDateTime(localInput(new Date()));
     setError(""); setMessage(""); setDateError(""); setHappyHourError(""); setEditingId(scheme?.id || null);
     setForm(scheme ? fromScheme(scheme) : emptyForm());
   };

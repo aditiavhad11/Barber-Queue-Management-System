@@ -2,6 +2,7 @@ import { AppError } from "../utils/AppError.js";
 import { localDateKey, minutesUntilAppointment } from "../utils/time.js";
 import { QUEUE_ERRORS, validateQueueCapacity } from "./queueCapacityService.js";
 import { recordBookingTransition } from "./bookingStateMachine.js";
+import { reconcileQueueTurn } from "./queueTurnService.js";
 
 /**
  * Core business logic for accepting a booking into the queue.
@@ -141,6 +142,13 @@ export async function acceptBookingCore(
   if (!accepted) {
     return { token: tokenToUse, accepted: false, affectedRows: -1 };
   }
+
+  await reconcileQueueTurn(connection, {
+    shopId: booking.shopId,
+    barberId: booking.barberId,
+    actorId: actor.sub,
+    actorRole: actor.role || "system",
+  });
 
   return { token, accepted: true };
 }

@@ -4,6 +4,7 @@ import {
   contactCustomer,
   bookingNotification,
   listMyNotifications,
+  deleteMyNotification,
 } from "../controllers/notificationController.js";
 const router = Router();
 router.post("/contact", auth, requireRole("owner", "shop"), contactCustomer);
@@ -14,4 +15,5 @@ router.get(
   requireRole("owner", "shop", "customer"),
   listMyNotifications,
 );
+router.delete("/:id", auth, requireRole("owner", "shop", "customer"), deleteMyNotification);
 export default router;

@@ -107,7 +107,7 @@ export default function UpiSettings({ shopId }) {
           <label className="payment-qr-upload btn-ghost inline-flex cursor-pointer">
             <Upload size={16} />
             Choose QR image
-            <input
+            <input name="fileField"
               type="file"
               accept="image/png,image/jpeg,image/webp"
               className="hidden"

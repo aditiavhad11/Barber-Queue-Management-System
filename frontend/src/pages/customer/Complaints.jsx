@@ -162,7 +162,7 @@ export default function Complaints() {
                   </option>
                 ))}
             </select>
-            <select
+            <select name="targetType" aria-label="Target type"
               className="input"
               required
               value={f.targetType}
@@ -172,7 +172,7 @@ export default function Complaints() {
               <option value="owner">Complaint about shop owner</option>
             </select>
             {f.targetType === "staff" && (
-              <select className="input" required value={f.targetBarberId}
+              <select name="targetBarberId" aria-label="Target barber id" className="input" required value={f.targetBarberId}
                 onChange={(e) => setF({ ...f, targetBarberId: e.target.value })}>
                 <option value="">Select staff member</option>
                 {staffMembers.map((barber) => (
@@ -180,7 +180,7 @@ export default function Complaints() {
                 ))}
               </select>
             )}
-            <select
+            <select name="issueType" aria-label="Issue type"
               className="input"
               value={f.issueType}
               onChange={(e) => setF({ ...f, issueType: e.target.value })}
@@ -200,7 +200,7 @@ export default function Complaints() {
               value={f.subject}
               onChange={(e) => setF({ ...f, subject: e.target.value })}
             />
-            <textarea
+            <textarea name="describeTheIssue" aria-label="Describe the issue"
               className="input"
               rows={5}
               required

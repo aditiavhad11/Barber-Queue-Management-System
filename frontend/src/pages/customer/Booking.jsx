@@ -1424,7 +1424,7 @@ function SmartTimeSlotPicker({
       <label className="block">
         <span className="label">Appointment time (optional)</span>
         <div className="flex gap-2 items-center mt-2">
-          <input
+          <input name="scheduledTime"
             className={`input flex-1 ${
               isOutside || isDayClosed
                 ? "!border-rose"

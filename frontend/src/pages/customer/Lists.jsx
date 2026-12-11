@@ -16,6 +16,16 @@ import {
 import { Badge, Empty, Modal } from "../../components/common/ui";
 import { relativeTime } from "../../utils/relativeTime";
 import { api } from "../../services/api";
+import {
+  formatDateDisplay,
+  toLocalDateString,
+} from "../../utils/closedDays";
+
+const bookingDateKey = (value) =>
+  /^\d{4}-\d{2}-\d{2}/.test(String(value || ""))
+    ? String(value).slice(0, 10)
+    : "";
+
 export function Bookings() {
   const { customerPayments, customerQueue } = useOwner();
   const grouped = new Map();
@@ -484,24 +494,6 @@ export const Notifications = () => {
           })}
         </div>
       )}
-    </div>
-  );
-};
-export const Profile = () => {
-  const { customer } = useOwner();
-  return (
-    <div className="fade max-w-lg">
-      <h1 className="text-5xl mb-6">Profile</h1>
-      <div className="space-y-4">
-        <input className="input" defaultValue={customer?.name || ""} />
-        <input
-          className="input"
-          defaultValue={customer?.email || ""}
-          disabled
-        />
-        <input className="input" placeholder="Mobile number (for bookings)" />
-        <button className="btn">Save</button>
-      </div>
     </div>
   );
 };

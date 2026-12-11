@@ -34,7 +34,7 @@ export default function SearchableServiceSelector({
 
   return <div ref={containerRef} className="space-y-2">
     <label htmlFor={inputId} className="label">{label || "Search services"}</label>
-    <input id={inputId} className="input" type="search" autoComplete="off" placeholder={placeholder} value={query}
+    <input name="query" id={inputId} className="input" type="search" autoComplete="off" placeholder={placeholder} value={query}
       role="combobox" aria-autocomplete="list" aria-expanded={isOpen} aria-controls={listId}
       aria-activedescendant={isOpen && matches[activeIndex] ? `${listId}-${matches[activeIndex].id}` : undefined}
       onFocus={() => setIsOpen(true)} onClick={() => setIsOpen(true)}

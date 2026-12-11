@@ -1,7 +1,9 @@
 import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
 import { pool } from "../config/db.js";
-import { enqueueEmergencyClosureNotifications } from "../jobs/emergencyClosureQueue.js";
+import { holdBookingsForClosure, newlyClosedDates, closureWindowForDates } from "../services/closureService.js";
+import { kickMailWorker } from "../services/mailService.js";
+import { suspendShop, unsuspendShop } from "../services/suspensionService.js";
 import {
   isValidEmail,
   isValidPhone,
@@ -106,7 +108,7 @@ function validateShifts(availability = {}) {
   return "";
 }
 
-function validateAnnualSchedules(availability = {}) {
+function validateAnnualSchedules(availability = {}, previousSchedules = {}) {
   const schedules =
     availability?.annualSchedules &&
     typeof availability.annualSchedules === "object"
@@ -114,10 +116,16 @@ function validateAnnualSchedules(availability = {}) {
       : {};
   const today = localDateKey();
   for (const [date, item] of Object.entries(schedules)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return "Annual schedule dates must use YYYY-MM-DD.";
+    if (!isValidDateKey(date)) {
+      return "Annual schedule dates must be real calendar dates in YYYY-MM-DD format.";
     }
-    if (date < today) return "Past dates cannot be scheduled or modified.";
+    // A date that already passed may stay in the saved schedule untouched; only
+    // adding or changing a past date is rejected. Without this, one old entry
+    // blocked every later save of the shop's hours.
+    const unchanged =
+      previousSchedules?.[date] &&
+      JSON.stringify(previousSchedules[date]) === JSON.stringify(item);
+    if (date < today && !unchanged) return "Past dates cannot be scheduled or modified.";
     if (!["closed", "half_day", "special_hours"].includes(item?.type)) {
       return "Choose Closed, Half Day, or Special Hours for each scheduled date.";
     }
@@ -170,7 +178,7 @@ const PUBLIC_BARBER_COLUMNS =
 const SHOP_PUBLIC_COLUMNS =
   "id,name,description,contact,address,latitude,longitude,hours_open,hours_close,availability_json,policies_json,status,active,rating,review_count,upi_qr_url,created_at,updated_at";
 const SHOP_OWNER_COLUMNS =
-  `${SHOP_PUBLIC_COLUMNS},owner_id,login_email,rejection_reason`;
+  `${SHOP_PUBLIC_COLUMNS},owner_id,login_email,rejection_reason,suspended_until,suspension_reason`;
 const SHOP_ADMIN_COLUMNS = SHOP_OWNER_COLUMNS;
 
 const mapBarberResponse = (barber, shopId, includePrivate) => {
@@ -249,6 +257,16 @@ function mapShopCommon(row, details, includePrivate) {
   };
 }
 
+/** Suspension details are only for the owner and admin views, never the public list. */
+const mapSuspension = (row) =>
+  row.status === "suspended"
+    ? {
+        until: row.suspended_until ? new Date(row.suspended_until).toISOString() : null,
+        permanent: !row.suspended_until,
+        reason: row.suspension_reason || "",
+      }
+    : null;
+
 export function mapPublicShopResponse(row, details = {}) {
   return {
     ...mapShopCommon(row, details, false),
@@ -262,6 +280,7 @@ export function mapOwnerShopResponse(row, details = {}) {
     ownerId: row.owner_id,
     loginEmail: row.login_email || "",
     rejection: row.rejection_reason || "",
+    suspension: mapSuspension(row),
     coOwners: details.coOwners || [],
   };
 }
@@ -272,6 +291,7 @@ export function mapAdminShopResponse(row, details = {}) {
     ownerId: row.owner_id,
     loginEmail: row.login_email || "",
     rejection: row.rejection_reason || "",
+    suspension: mapSuspension(row),
     coOwners: details.coOwners || [],
   };
 }
@@ -915,10 +935,11 @@ export async function updateShop(req, res) {
   if (!(await canManageShop(req, shopId))) return notOwned(res);
 
   const [[currentShop]] = await pool.query(
-    "SELECT availability_json,owner_id FROM shops WHERE id=? LIMIT 1",
+    "SELECT name,availability_json,owner_id FROM shops WHERE id=? LIMIT 1",
     [shopId],
   );
   if (!currentShop) return notOwned(res);
+  const shopRow = currentShop;
   const actorId = req.user.role === "owner" ? req.user.sub : currentShop.owner_id;
   const currentAvailability = parseJson(
     currentShop?.availability_json,
@@ -926,6 +947,10 @@ export async function updateShop(req, res) {
   );
   let nextAvailability =
     b.availability !== undefined ? b.availability || {} : currentAvailability;
+  const annualClosedDates =
+    b.availability !== undefined
+      ? newlyClosedDates(currentAvailability.annualSchedules, nextAvailability.annualSchedules)
+      : [];
   const previousClosure = currentAvailability.temporaryClosure;
   const nextClosure = nextAvailability.temporaryClosure;
   let closureId = nextClosure?.id || null;
@@ -953,6 +978,9 @@ export async function updateShop(req, res) {
     !(previousClosure?.active && previousClosure.id === closureId);
   const closureEnded =
     previousClosure?.active && (!nextClosure || nextClosure.active !== true);
+  const manuallyReopened =
+    nextClosure?.active !== true &&
+    (b.isOpen === true || b.availability?.isOpen === true);
   let closureBookingIds = [];
   if (b.isOpen !== undefined) {
     nextAvailability = {
@@ -1067,6 +1095,16 @@ export async function updateShop(req, res) {
       );
     }
 
+    if (manuallyReopened) {
+      await connection.query(
+        `UPDATE emergency_closures
+         SET status='ended', ended_at=NOW()
+         WHERE shop_id=? AND status='active'
+           AND start_at<=NOW() AND (end_at IS NULL OR end_at>NOW())`,
+        [shopId],
+      );
+    }
+
     if (Array.isArray(b.photos)) {
       await connection.query("DELETE FROM shop_photos WHERE shop_id=?", [
         shopId,
@@ -1083,64 +1121,21 @@ export async function updateShop(req, res) {
     }
 
     if (closureStarted) {
-      console.info("[emergency-closure] marking active bookings", {
-        shopId,
-        startDate: nextClosure.startDate,
-        endDate: nextClosure.endDate || null,
-      });
       const startDate = nextClosure.startDate || localDateKey(new Date(period.start));
       const endDate = nextClosure.endDate || localDateKey(new Date(period.end));
-      const [affectedBookings] = await connection.query(
-        `SELECT id, customer_id, token,status,queue_status
-         FROM payment_bookings
-         WHERE shop_id=? AND status='accepted'
-           AND COALESCE(queue_status,'Waiting') IN ('Waiting','Your Turn','In Service','Scheduled','Prebooked')
-           AND (booking_date IS NULL OR booking_date BETWEEN ? AND ?)
-         FOR UPDATE`,
-        [shopId, startDate, endDate],
-      );
-      closureBookingIds = affectedBookings.map((booking) => booking.id);
-      for (const booking of affectedBookings) {
-        await recordBookingTransition(connection, {
-          bookingId: booking.id,
-          toQueueStatus: "Emergency Closed",
-          actorId: req.user.sub,
-          actorRole: req.user.role,
-          action: "emergency_closure_queue_transition",
-          metadata: { shopId, closureId },
-          current: booking,
-        });
-      }
-      await connection.query(
-        `UPDATE payment_bookings
-         SET queue_status='Emergency Closed', closure_choice=NULL
-         WHERE shop_id=? AND status='accepted'
-           AND COALESCE(queue_status,'Waiting') IN ('Waiting','Your Turn','In Service','Scheduled','Prebooked')
-           AND (booking_date IS NULL OR booking_date BETWEEN ? AND ?)`,
-        [shopId, startDate, endDate],
-      );
-      if (affectedBookings.length) {
-        const notificationValues = affectedBookings.flatMap((booking) => [
-          booking.customer_id,
-          shopId,
-          "alert",
-          `Your turn (token #${booking.token}) was cancelled because the shop closed due to an emergency. You can wait for reopening or request a refund from your queue.`,
-          booking.id,
-        ]);
-        await connection.query(
-          `INSERT INTO notifications
-             (id, user_id, shop_id, tone, text, ref_id)
-           VALUES ${affectedBookings.map(() => "(UUID(), ?, ?, ?, ?, ?)").join(", ")}`,
-          notificationValues,
-        );
-        if (closureBookingIds.length) {
-          await connection.query(
-            `INSERT IGNORE INTO emergency_closure_notifications (closure_id, booking_id)
-             VALUES ${closureBookingIds.map(() => "(?, ?)").join(", ")}`,
-            closureBookingIds.flatMap((bookingId) => [closureId, bookingId]),
-          );
-        }
-      }
+      const held = await holdBookingsForClosure(connection, {
+        shopId,
+        shopName: shopRow.name,
+        closureId,
+        kind: "emergency",
+        reason: nextClosure.reason || "",
+        startAt: period.start,
+        endAt: period.end,
+        startDate,
+        endDate,
+        actor: { id: req.user.sub, role: req.user.role },
+      });
+      closureBookingIds = held.bookingIds;
       await writeAuditLog(connection, {
         actorId: req.user.sub,
         actorRole: req.user.role,
@@ -1151,12 +1146,39 @@ export async function updateShop(req, res) {
           startDate: nextClosure.startDate,
           endDate: nextClosure.endDate || null,
           reason: nextClosure.reason || "",
-          bookingsCancelled: affectedBookings.length,
+          bookingsCancelled: held.count,
         },
       });
-      console.info("[emergency-closure] bookings marked and customers notified", {
+    }
+
+    // Annual schedule: dates newly marked "closed" put the bookings on those dates on hold.
+    if (annualClosedDates.length) {
+      const annualClosureId = crypto.randomUUID();
+      const window = closureWindowForDates(annualClosedDates);
+      const label = annualClosedDates.join(", ");
+      await connection.query(
+        `INSERT INTO emergency_closures (id, shop_id, closure_type, start_at, end_at, reason, status, created_by, source)
+         VALUES (?, ?, 'days', ?, ?, ?, 'active', ?, 'annual')`,
+        [annualClosureId, shopId, window.startAt, window.endAt, `Scheduled closure: ${label}`.slice(0, 255), actorId],
+      );
+      const held = await holdBookingsForClosure(connection, {
         shopId,
-        bookingsCancelled: affectedBookings.length,
+        shopName: shopRow.name,
+        closureId: annualClosureId,
+        kind: "annual",
+        reason: `Scheduled closure on ${label}`,
+        startAt: window.startAt,
+        endAt: window.endAt,
+        dates: annualClosedDates,
+        actor: { id: req.user.sub, role: req.user.role },
+      });
+      await writeAuditLog(connection, {
+        actorId: req.user.sub,
+        actorRole: req.user.role,
+        action: "annual_closure_scheduled",
+        entityType: "shop",
+        entityId: shopId,
+        metadata: { dates: annualClosedDates, bookingsOnHold: held.count },
       });
     }
 
@@ -1173,39 +1195,16 @@ export async function updateShop(req, res) {
     [shopId],
   );
   if (closureStarted) {
-    try {
-      if (closureBookingIds.length) {
-        const job = await enqueueEmergencyClosureNotifications(shopId, {
-          ...nextClosure,
-          id: closureId,
-          bookingIds: closureBookingIds,
-          startAt: period.start,
-          endAt: period.end,
-        });
-        console.info("[emergency-closure] email job queued", {
-          shopId,
-          jobId: job.id,
-          bookingsQueued: closureBookingIds.length,
-        });
-      } else {
-        console.info("[emergency-closure] no active bookings required email", {
-          shopId,
-        });
-      }
-      if (closureEnded && previousClosure?.id) {
-        await pool.query(
-          "UPDATE emergency_closures SET status='ended', ended_at=NOW() WHERE id=? AND shop_id=? AND status='active'",
-          [previousClosure.id, shopId],
-        );
-      }
-    } catch (error) {
-      console.error(
-        "[emergency-closure] email outbox enqueue failed; pending rows will be retried:",
-        { shopId, closureId, pendingBookings: closureBookingIds.length },
-        error.message,
-      );
-    }
+    // Emails were queued inside the transaction; ask the worker to send them now.
+    if (closureBookingIds.length) kickMailWorker();
   }
+  if (closureEnded && previousClosure?.id) {
+    await pool.query(
+      "UPDATE emergency_closures SET status='ended', ended_at=NOW() WHERE id=? AND shop_id=? AND status='active'",
+      [previousClosure.id, shopId],
+    );
+  }
+  if (annualClosedDates.length) kickMailWorker();
   res.json(await hydrateShop(rows[0], "owner"));
 }
 
@@ -1241,6 +1240,21 @@ export async function updateStatus(req, res) {
     req.body.status === "reactivated" ? "approved" : req.body.status;
   if (status === "rejected" && !String(req.body.rejection || "").trim())
     return res.status(400).json({ message: "A rejection reason is required." });
+  if (status === "suspended") {
+    // Same behaviour as the admin Suspend button (permanent): customers' bookings go on hold.
+    const result = await suspendShop({
+      shopId: req.params.id,
+      mode: "permanent",
+      reason: String(req.body.rejection || "").trim() || "Suspended by an administrator.",
+      admin: req.user,
+    });
+    return res.json({ ok: true, status: "suspended", ...result });
+  }
+  const [[existing]] = await pool.query("SELECT status FROM shops WHERE id=? LIMIT 1", [req.params.id]);
+  if (status === "approved" && existing?.status === "suspended") {
+    await unsuspendShop({ shopId: req.params.id, admin: req.user });
+    return res.json({ ok: true, status });
+  }
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();

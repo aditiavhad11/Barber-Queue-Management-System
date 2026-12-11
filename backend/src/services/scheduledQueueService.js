@@ -5,6 +5,7 @@ import {
   minutesUntilAppointment,
 } from "../utils/time.js";
 import { hasQueueCapacity } from "./queueCapacityService.js";
+import { reconcileQueueTurn } from "./queueTurnService.js";
 
 const ACTIVE_QUEUE_STATUSES = ["Waiting", "Your Turn", "In Service"];
 const EXCLUDED_STATUSES = [
@@ -119,6 +120,10 @@ async function processBarber(connection, barberId, bookingDate, now) {
     }
   }
 
+  await reconcileQueueTurn(connection, {
+    shopId: barber.shop_id,
+    barberId,
+  });
   return inserted;
 }
 

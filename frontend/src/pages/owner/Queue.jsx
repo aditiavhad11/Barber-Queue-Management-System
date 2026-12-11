@@ -568,7 +568,7 @@ export default function Queue() {
             visible, decline this booking. The customer will be blocked from
             rebooking this shop for 30 minutes.
           </p>
-          <input
+          <input name="reasonOptional" aria-label="Reason (optional)"
             className="input"
             placeholder="Reason (optional)"
             value={declineReason}
@@ -592,7 +592,7 @@ export default function Queue() {
             Send a formal queue update to the booking recipient's email. The
             recipient's email and mobile number stay private.
           </p>
-          <textarea
+          <textarea name="message" aria-label="Message"
             className="input mt-3"
             rows={4}
             value={message}

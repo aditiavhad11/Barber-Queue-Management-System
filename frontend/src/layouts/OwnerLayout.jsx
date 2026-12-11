@@ -245,7 +245,7 @@ export default function OwnerLayout() {
             <div>
               <div className="label">Current shop</div>
               {shops.filter((s) => s.ownerId === owner?.id).length > 0 ? (
-                <select
+                <select name="currentShopId" aria-label="Current shop id"
                   className="bg-transparent border-0 p-0 pr-8 font-serif text-xl leading-tight focus:ring-0"
                   value={currentShopId}
                   onChange={(e) => selectShop(e.target.value)}
@@ -317,7 +317,18 @@ export default function OwnerLayout() {
               }
             />
           ) : (
+            <>
+            {shop?.suspension && (
+              <div className="border border-rose p-4 mb-6 text-sm" role="alert">
+                <b>This shop is suspended by the administrators.</b>{" "}
+                {shop.suspension.permanent
+                  ? "Only an administrator can lift this suspension."
+                  : `It reopens automatically on ${new Date(shop.suspension.until).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.`}
+                {shop.suspension.reason ? ` Reason: ${shop.suspension.reason}` : ""}
+              </div>
+            )}
             <Outlet />
+            </>
           )}
         </main>
       </div>

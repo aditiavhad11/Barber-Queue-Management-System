@@ -18,9 +18,9 @@ import {
   Payments as CustomerPayments,
   Refunds as CustomerRefunds,
   Notifications,
-  Profile,
   Settings,
 } from "./pages/customer/Lists";
+import Profile from "./pages/customer/Profile";
 import Complaints from "./pages/customer/Complaints";
 import { useAuth } from "./hooks/useAuth";
 import { OwnerProvider } from "./hooks/useOwnerStore";

@@ -172,18 +172,18 @@ export default function EmergencyClosure({ shop, onUpdate }) {
             {mode === "hours" ? (
               <>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs">Closure starts<input type="datetime-local" className="input w-full mt-1" value={startAt} onChange={(e) => handleStartAtChange(e.target.value)} /></label>
-                  <label className="text-xs">Reopens at<input type="datetime-local" className="input w-full mt-1" value={endAt} min={startAt} onChange={(e) => { setDuration(""); setEndAt(e.target.value); }} /></label>
+                  <label className="text-xs">Closure starts<input name="startAt" type="datetime-local" className="input w-full mt-1" value={startAt} onChange={(e) => handleStartAtChange(e.target.value)} /></label>
+                  <label className="text-xs">Reopens at<input name="endAt" type="datetime-local" className="input w-full mt-1" value={endAt} min={startAt} onChange={(e) => { setDuration(""); setEndAt(e.target.value); }} /></label>
                 </div>
                 <div className="flex flex-wrap gap-2">{[1, 2, 3, 4].map((hours) => <button key={hours} type="button" className={`btn-ghost text-xs ${duration === String(hours) ? "!border-brass !bg-brass !text-cream hover:!bg-brass" : ""}`} onClick={() => chooseDuration(hours)}>{hours} hour{hours > 1 ? "s" : ""}</button>)}</div>
               </>
             ) : (
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-xs">Start date<input type="date" className="input w-full mt-1" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
-                <label className="text-xs">End date<input type="date" className="input w-full mt-1" min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+                <label className="text-xs">Start date<input name="startDate" min={new Date().toLocaleDateString("en-CA")} type="date" className="input w-full mt-1" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
+                <label className="text-xs">End date<input name="endDate" type="date" className="input w-full mt-1" min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
               </div>
             )}
-            <label className="text-xs">Reason for closure<textarea rows={2} className="input w-full mt-1" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Emergency, renovation, medical leave..." /></label>
+            <label className="text-xs">Reason for closure<textarea name="emergencyRenovationMedicalLeave" rows={2} className="input w-full mt-1" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Emergency, renovation, medical leave..." /></label>
             <div className="p-3 bg-cream/60 border border-khaki rounded text-xs">
               <b>Confirmation:</b> notify approximately <b>{affectedCount}</b> currently scheduled or waiting customer(s). The shop will reopen automatically when this period ends unless another closure applies.
             </div>

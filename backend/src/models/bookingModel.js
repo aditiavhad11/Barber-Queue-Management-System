@@ -103,6 +103,8 @@ export async function hydrateBookings(rows) {
       failureReason: row.failure_reason || "",
       refundStatus: row.refund_status || null,
       closureChoice: row.closure_choice || null,
+      refundPhone: row.refund_phone || null,
+      closureReason: row.closure_reason || null,
       declineReason: row.decline_reason || "",
       createdAt: iso(row.created_at),
       paidAt: iso(row.paid_at),
@@ -129,6 +131,8 @@ export async function addNotification({
   text,
   refId,
 }) {
+  // The notifications table only allows info / ok / alert / warn.
+  tone = { success: "ok", error: "alert", warning: "warn" }[tone] || tone;
   try {
     await pool.query(
       "INSERT INTO notifications(id,user_id,shop_id,tone,text,ref_id) VALUES (UUID(),?,?,?,?,?)",

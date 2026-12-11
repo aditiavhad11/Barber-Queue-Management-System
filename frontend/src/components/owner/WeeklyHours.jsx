@@ -499,7 +499,7 @@ export default function WeeklyHours({ schedule, onChange, error }) {
                           {/* FROM TIME */}
                           <div className="text-xs flex items-center gap-1.5">
                             <span className="text-coffee/70 font-medium">From:</span>
-                            <input
+                            <input name="time" aria-label="Time"
                               type="time"
                               disabled={closed}
                               className="input !py-1 !px-2 text-xs"
@@ -554,7 +554,7 @@ export default function WeeklyHours({ schedule, onChange, error }) {
                           {/* TO TIME */}
                           <div className="text-xs flex items-center gap-1.5">
                             <span className="text-coffee/70 font-medium">To:</span>
-                            <input
+                            <input name="time" aria-label="Time"
                               type="time"
                               disabled={closed}
                               className="input !py-1 !px-2 text-xs"

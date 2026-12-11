@@ -64,7 +64,7 @@ export function Profile() {
     <>
       <PageHead title="Owner profile" />
       <div className="max-w-lg space-y-3">
-        <input
+        <input name="name" aria-label="Name"
           className="input"
           value={d.name}
           onChange={(e) => {
@@ -72,8 +72,8 @@ export function Profile() {
             setOk(false);
           }}
         />
-        <input className="input" value={d.email} disabled />
-        <input
+        <input name="email" aria-label="Email" className="input" value={d.email} disabled />
+        <input name="mobileNumber" aria-label="Mobile number"
           className="input"
           placeholder="Mobile number"
           value={d.mobile}
@@ -127,7 +127,7 @@ export function Settings() {
               className="flex justify-between py-3 border-b border-khaki text-sm"
             >
               {l}
-              <input
+              <input name="k"
                 type="checkbox"
                 className="accent-[#B39A6A]"
                 checked={prefs[k]}

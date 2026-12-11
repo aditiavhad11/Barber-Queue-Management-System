@@ -301,7 +301,7 @@ export default function Barbers() {
               <label className="btn-ghost cursor-pointer">
                 <Upload size={16} />
                 {uploading ? "Uploading..." : form.photo ? "Replace profile photo" : "Upload profile photo (optional)"}
-                <input
+                <input name="fileField"
                   type="file"
                   hidden
                   accept={ACCEPTED.join(",")}
@@ -317,7 +317,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Full Name *
                 </label>
-                <input
+                <input name="egRamSharma" aria-label="eg. Ram Sharma"
                   className="input"
                   placeholder="eg. Ram Sharma"
                   value={form.name}
@@ -328,7 +328,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Gender
                 </label>
-                <select
+                <select name="gender" aria-label="Gender"
                   className="input"
                   value={form.gender}
                   onChange={(e) => setForm({ ...form, gender: e.target.value })}
@@ -340,7 +340,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Age
                 </label>
-                <input
+                <input name="age1870" step="1" aria-label="Age (18-70)"
                   className="input"
                   type="number"
                   min={18}
@@ -354,7 +354,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Phone Number
                 </label>
-                <input
+                <input name="phone10Digits" aria-label="Phone (10 digits)"
                   className="input"
                   inputMode="numeric"
                   maxLength={10}
@@ -367,7 +367,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Experience (years)
                 </label>
-                <input
+                <input name="experienceInYears" step="1" aria-label="Experience in years"
                   className="input"
                   type="number"
                   min={0}
@@ -381,7 +381,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Email Address (optional)
                 </label>
-                <input
+                <input name="barberExampleCom" aria-label="barber@example.com"
                   className="input"
                   type="email"
                   placeholder="barber@example.com"
@@ -393,7 +393,7 @@ export default function Barbers() {
                 <label className="text-[11px] font-medium text-coffee/70 mb-1 block">
                   Specialization / Services Offered
                 </label>
-                <input
+                <input name="specializationServicesOffered" aria-label="Specialization / services offered"
                   className="input"
                   placeholder="Specialization / services offered"
                   value={form.specialization}
@@ -407,7 +407,7 @@ export default function Barbers() {
               <div className="flex flex-wrap gap-2">
                 {ALL_DAYS.map((day) => (
                   <label key={day} className="flex items-center gap-1 text-sm cursor-pointer">
-                    <input
+                    <input name="day"
                       type="checkbox"
                       className="accent-[#B39A6A]"
                       checked={(form.workingDays || []).includes(day)}
@@ -430,7 +430,7 @@ export default function Barbers() {
               <div className="label mb-1">Services this barber provides *</div>
               {services.map((s) => (
                 <label key={s.id} className="flex gap-2 py-0.5">
-                  <input
+                  <input name="id"
                     type="checkbox"
                     className="accent-[#B39A6A]"
                     checked={form.services.includes(s.id)}
@@ -532,7 +532,7 @@ export default function Barbers() {
           </p>
           <label className="block">
             Handle affected waiting customers
-            <select
+            <select name="move"
               className="input mt-1"
               value={avail.move}
               onChange={(e) => setAvail({ ...avail, move: e.target.value })}

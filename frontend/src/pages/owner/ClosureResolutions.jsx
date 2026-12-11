@@ -3,6 +3,7 @@ import { CheckCircle2, RotateCcw } from "lucide-react";
 import { api } from "../../services/api";
 import { PageHead, Empty, StatusBadge } from "../../components/common/ui";
 import { useOwner } from "../../hooks/useOwnerStore";
+import { notifySuccess } from "../../utils/toast";
 
 const ResolutionRow = ({ booking, action, busy, onAction }) => (
   <div className="flex flex-wrap items-center justify-between gap-4 py-4 border-b border-khaki">
@@ -14,6 +15,11 @@ const ResolutionRow = ({ booking, action, busy, onAction }) => (
       <p className="text-xs text-coffee/55">
         Amount ₹{booking.amount} · Booking {booking.id}
       </p>
+      {booking.refundPhone && (
+        <p className="text-sm mt-1">
+          Send the refund to: <b>{booking.refundPhone}</b>
+        </p>
+      )}
     </div>
     <div className="flex items-center gap-3">
       <StatusBadge s={booking.refundStatus === "requested" ? "Refund requested" : "Waiting"} />
@@ -58,6 +64,7 @@ export default function ClosureResolutions() {
     setBusy(booking.id);
     try {
       await api.patch(`/bookings/${booking.id}/queue-status`, { action });
+      notifySuccess(action === "rejoin" ? "Customer rejoined the queue." : "Refund marked as completed.");
       await load();
     } finally {
       setBusy("");

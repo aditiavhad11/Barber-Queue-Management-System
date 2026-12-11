@@ -476,7 +476,7 @@ export default function CoOwners() {
             <div className="grid md:grid-cols-2 gap-3">
               <div>
                 <label className="label mb-1">Full Name *</label>
-                <input
+                <input name="eGRahulSharma" aria-label="e.g. Rahul Sharma"
                   className="input"
                   placeholder="e.g. Rahul Sharma"
                   value={form.name}
@@ -488,7 +488,7 @@ export default function CoOwners() {
               </div>
               <div>
                 <label className="label mb-1">Role Title</label>
-                <input
+                <input name="eGCoOwnerBranchManager" aria-label="e.g. Co-Owner, Branch Manager"
                   className="input"
                   placeholder="e.g. Co-Owner, Branch Manager"
                   value={form.title}
@@ -502,7 +502,7 @@ export default function CoOwners() {
             <div className="grid md:grid-cols-2 gap-3">
               <div>
                 <label className="label mb-1">Email Address *</label>
-                <input
+                <input name="managerBarbershopCom" aria-label="manager@barbershop.com"
                   type="email"
                   className="input"
                   placeholder="manager@barbershop.com"
@@ -518,7 +518,7 @@ export default function CoOwners() {
               </div>
               <div>
                 <label className="label mb-1">Contact Phone *</label>
-                <input
+                <input name="919876543210" aria-label="+91 98765 43210"
                   type="tel"
                   className="input"
                   placeholder="+91 98765 43210"
@@ -536,7 +536,7 @@ export default function CoOwners() {
                 {editingCoOwner ? "New Password (Leave blank to keep existing)" : "Sign In Password *"}
               </label>
               <div className="relative">
-                <input
+                <input name="password" aria-label="Password"
                   type={showPassword ? "text" : "password"}
                   className="input pr-10"
                   minLength={12}
@@ -564,7 +564,7 @@ export default function CoOwners() {
             {editingCoOwner && (
               <div>
                 <label className="label mb-1">Account Status</label>
-                <select
+                <select name="status" aria-label="Status"
                   className="input"
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
@@ -619,7 +619,7 @@ export default function CoOwners() {
                           : "border-khaki/60 hover:bg-black/5"
                       }`}
                     >
-                      <input
+                      <input name="checked"
                         type="checkbox"
                         checked={checked}
                         onChange={() => handleTogglePermission(perm.key)}

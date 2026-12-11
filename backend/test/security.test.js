@@ -7,7 +7,7 @@ import jwt from "jsonwebtoken";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { pool } from "../src/config/db.js";
-import { stopEmergencyClosureWorker } from "../src/jobs/emergencyClosureQueue.js";
+import { stopMailWorker } from "../src/services/mailService.js";
 import { app } from "../src/server.js";
 import {
   canVerifyOtpHash,
@@ -46,7 +46,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test.after(async () => {
   await pool.end();
-  await stopEmergencyClosureWorker();
+  stopMailWorker();
 });
 const publicShop = {
   id: "shop-1",

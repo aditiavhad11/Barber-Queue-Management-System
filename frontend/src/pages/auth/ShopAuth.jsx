@@ -79,7 +79,7 @@ export default function ShopAuth() {
               onChange={(e) => setEmail(e.target.value)}
             />
             <div className="relative">
-              <input
+              <input name="password" aria-label="Password"
                 className="input pr-10"
                 type={showPwd ? "text" : "password"}
                 required
