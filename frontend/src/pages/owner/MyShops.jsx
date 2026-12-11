@@ -8,6 +8,7 @@ import {
   MessageSquareText,
   Users,
   CalendarDays,
+  Store,
 } from "lucide-react";
 import { useOwner } from "../../hooks/useOwnerStore";
 import {
@@ -16,6 +17,7 @@ import {
   Empty,
   Modal,
 } from "../../components/common/ui";
+import useConfirmDialog from "../../components/common/useConfirmDialog";
 
 export default function MyShops() {
   const nav = useNavigate();
@@ -29,14 +31,16 @@ export default function MyShops() {
     shopLoadError,
   } = useOwner();
   const [reasonShop, setReasonShop] = useState(null);
+  const { confirm, dialog: confirmationDialog } = useConfirmDialog();
   const mine = shops.filter((s) => s.ownerId === owner?.id);
   const openShop = (id, path = "/owner/shop") => {
     selectShop(id);
     nav(path);
   };
-  const removeShop = (shop) => {
-    const ok = window.confirm(
+  const removeShop = async (shop) => {
+    const ok = await confirm(
       `Delete "${shop.name}"? This removes the shop and its mock operational data from this Owner account.`,
+      { title: "Delete this shop?", confirmLabel: "Delete shop" },
     );
     if (!ok) return;
     deleteShop(shop.id);
@@ -67,139 +71,160 @@ export default function MyShops() {
       </>
     );
   return (
-    <>
-      <PageHead
-        title="My Shops"
-        sub="Manage every shop owned by this account. Each shop has its own operational dashboard and credentials."
-        action={
-          <Link to="/owner/create-shop" className="btn">
-            <Plus size={16} />
-            Add New Shop
-          </Link>
-        }
-      />
+    <div className="my-shops-page">
+      {confirmationDialog}
+      <header className="my-shops-head">
+        <div className="my-shops-heading">
+          <span className="my-shops-eyebrow">Shop portfolio</span>
+          <h1>My Shops</h1>
+          <p>
+            Manage the shops you own, their teams, and day-to-day operations.
+          </p>
+        </div>
+        <Link to="/owner/create-shop" className="btn my-shops-add">
+          <Plus size={16} />
+          Add New Shop
+        </Link>
+      </header>
       {!mine.length ? (
-        <Empty
-          title="No shops yet"
-          text="Add your first shop and submit it for admin approval."
-          action={
-            <Link to="/owner/create-shop" className="btn mt-4">
-              Add New Shop
-            </Link>
-          }
-        />
+        <div className="my-shops-empty">
+          <Empty
+            title="No shops yet"
+            text="Add your first shop and submit it for admin approval."
+            action={
+              <Link to="/owner/create-shop" className="btn mt-4">
+                Add New Shop
+              </Link>
+            }
+          />
+        </div>
       ) : (
-        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="my-shops-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {mine.map((s) => (
-            <div key={s.id} className="border border-khaki p-5">
+            <article key={s.id} className="my-shop-card">
               <img
                 src={
                   s.image || s.photos?.[0]?.url || "/img/shop-placeholder.svg"
                 }
                 alt=""
-                className="w-full aspect-[16/7] object-cover mb-4 rounded-md"
+                className="my-shop-image"
               />
-              <div className="flex justify-between gap-3">
-                <div>
-                  <h2 className="text-2xl">{s.name}</h2>
-                  <p className="text-sm text-coffee/60 mt-1">{s.description}</p>
-                </div>
-                <StatusBadge
-                  s={
-                    {
-                      pending: "Pending",
-                      approved: "Approved",
-                      rejected: "Rejected",
-                      suspended: "Suspended",
-                    }[s.status] || "Pending"
-                  }
-                />
-              </div>
-              <div className="text-sm text-coffee/70 space-y-1 mt-4">
-                <p className="flex gap-2 items-center">
-                  <MapPin size={14} />
-                  {s.address || "Address not added"}
-                </p>
-                <p className="flex gap-2 items-center">
-                  <Clock size={14} />
-                  {typeof s.hours === "string"
-                    ? s.hours
-                    : `${s.hours?.open || ""} - ${s.hours?.close || ""}`}
-                </p>
-
-                <p className="flex items-center gap-1.5 pt-0.5">
-                  <Users size={14} className="text-coffee/60" />
-                  <span className="label">Co-Owners</span>
-                  <span>
-                    {s.coOwners?.length
-                      ? `${s.coOwners.length} assigned`
-                      : "None"}
+              <div className="my-shop-content">
+                <div className="my-shop-title-row">
+                  <div className="my-shop-title-copy">
+                    <h2>{s.name}</h2>
+                    <p className="my-shop-description">
+                      {s.description || "A neighborhood barbershop"}
+                    </p>
+                  </div>
+                  <span className={`my-shop-status my-shop-status-${s.status || "pending"}`}>
+                    <StatusBadge
+                      s={
+                        {
+                          pending: "Pending",
+                          approved: "Approved",
+                          rejected: "Rejected",
+                          suspended: "Suspended",
+                        }[s.status] || "Pending"
+                      }
+                    />
                   </span>
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-3 mt-5">
-                {currentShopId === s.id ? (
-                  <span className="btn-ghost opacity-60">Selected shop</span>
-                ) : (
-                  <button className="btn" onClick={() => openShop(s.id)}>
-                    {s.status === "approved"
-                      ? "Switch to this shop"
-                      : "Select this shop"}
-                  </button>
-                )}
-                <button
-                  className="btn-ghost"
-                  onClick={() => openShop(s.id, "/owner/shop/co-owners")}
-                >
-                  <Users size={14} />
-                  Co-Owners ({s.coOwners?.length || 0})
-                </button>
-                <button
-                  className="btn-ghost"
-                  onClick={() => openShop(s.id, "/owner/shop/hours")}
-                >
-                  <CalendarDays size={14} />
-                  Annual schedule
-                </button>
-                {s.status === "rejected" ? (
-                  <>
+                </div>
+
+                <div className="my-shop-details">
+                  <p className="my-shop-detail my-shop-address">
+                    <MapPin size={15} aria-hidden="true" />
+                    <span>{s.address || "Address not added"}</span>
+                  </p>
+                  <p className="my-shop-detail">
+                    <Clock size={15} aria-hidden="true" />
+                    <span>
+                      {typeof s.hours === "string"
+                        ? s.hours
+                        : `${s.hours?.open || ""} - ${s.hours?.close || ""}`}
+                    </span>
+                  </p>
+                  <p className="my-shop-detail">
+                    <Users size={15} aria-hidden="true" />
+                    <span>
+                      {s.coOwners?.length
+                        ? `${s.coOwners.length} co-owner${s.coOwners.length === 1 ? "" : "s"} assigned`
+                        : "No co-owners assigned"}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="my-shop-actions">
+                  {s.status === "rejected" ? (
                     <button
-                      className="btn-ghost"
-                      onClick={() => setReasonShop(s)}
-                    >
-                      <MessageSquareText size={15} />
-                      View rejection reason
-                    </button>
-                    <button
-                      className="btn"
+                      className="my-shop-primary"
                       onClick={() => openShop(s.id, "/owner/shop/details")}
                     >
-                      Edit & resubmit
+                      Edit &amp; resubmit
                     </button>
-                  </>
-                ) : (
-                  <button className="btn-ghost" onClick={() => openShop(s.id)}>
-                    {s.status === "approved"
-                      ? "Manage shop"
-                      : "View submission"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-ghost text-rose"
-                  onClick={() => removeShop(s)}
-                >
-                  <Trash2 size={15} />
-                  Delete shop
-                </button>
+                  ) : (
+                    <button
+                      className="my-shop-primary"
+                      onClick={() => openShop(s.id)}
+                    >
+                      {s.status === "approved"
+                        ? "Manage Shop"
+                        : "View submission"}
+                    </button>
+                  )}
+
+                  <div className="my-shop-secondary">
+                    {currentShopId === s.id ? (
+                      <span className="my-shop-selected">Selected shop</span>
+                    ) : (
+                      <button
+                        className="my-shop-select"
+                        onClick={() => openShop(s.id)}
+                      >
+                        <Store size={14} />
+                        {s.status === "approved"
+                          ? "Switch to this shop"
+                          : "Select this shop"}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => openShop(s.id, "/owner/shop/co-owners")}
+                    >
+                      <Users size={14} />
+                      Co-Owners ({s.coOwners?.length || 0})
+                    </button>
+                    <button
+                      onClick={() => openShop(s.id, "/owner/shop/hours")}
+                    >
+                      <CalendarDays size={14} />
+                      Annual schedule
+                    </button>
+                    {s.status === "rejected" && (
+                      <button onClick={() => setReasonShop(s)}>
+                        <MessageSquareText size={14} />
+                        Rejection reason
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="my-shop-delete"
+                      onClick={() => removeShop(s)}
+                    >
+                      <Trash2 size={14} />
+                      Delete shop
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
       {reasonShop && (
         <Modal
           title="Admin rejection reason"
+          subtitle="Feedback from the admin review."
+          size="compact"
           onClose={() => setReasonShop(null)}
         >
           <div className="space-y-3">
@@ -214,6 +239,6 @@ export default function MyShops() {
           </div>
         </Modal>
       )}
-    </>
+    </div>
   );
 }

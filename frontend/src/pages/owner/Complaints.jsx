@@ -103,6 +103,8 @@ export default function OwnerComplaints() {
       {selected && (
         <Modal
           title={selected.subject || "Complaint details"}
+          subtitle="Customer report and resolution controls."
+          size="standard"
           onClose={() => setSelected(null)}
           actions={
             selected.status === "Resolved" || selected.status === "Closed" ? null : (

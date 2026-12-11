@@ -4,44 +4,56 @@ import { useOwner } from "../../hooks/useOwnerStore";
 import { useAuth } from "../../hooks/useAuth";
 import { PageHead, Empty, StatusBadge } from "../../components/common/ui";
 import { relativeTime } from "../../utils/relativeTime";
-import { Trash2 } from "lucide-react";
+import { Bell, Check, Hourglass, Trash2, XCircle } from "lucide-react";
 export function Notifications() {
   const { notifications, removeNotification } = useOwner();
-  const bar = {
-    ok: "border-l-olive",
-    info: "border-l-brass",
-    warn: "border-l-brass",
-    alert: "border-l-rose",
+  const notificationIcons = {
+    ok: Check,
+    info: Bell,
+    warn: Hourglass,
+    alert: XCircle,
   };
   return (
-    <>
-      <PageHead title="Notifications" />
+    <div className="owner-notifications-page">
+      <PageHead
+        title="Notifications"
+        sub="Updates about your shop, bookings, and customer activity."
+      />
       {!notifications.length ? (
         <Empty title="All caught up" text="No notifications." />
       ) : (
-        notifications.map((n) => (
-          <div
-            key={n.id}
-            className={`py-4 pl-3 border-b border-khaki border-l-2 flex justify-between gap-3 ${bar[n.tone]}`}
-          >
-            <div>
-              <p>{n.text}</p>
-              <p className="text-xs text-coffee/60">
-                {relativeTime(n.createdAt || n.time)}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="text-coffee/50 hover:text-rose"
-              title="Delete notification"
-              onClick={() => removeNotification(n.id)}
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))
+        <div className="owner-notification-list">
+          {notifications.map((n) => {
+            const Icon = notificationIcons[n.tone] || Bell;
+            return (
+              <article
+                key={n.id}
+                className={`owner-notification-row tone-${n.tone || "info"}`}
+              >
+                <span className="owner-notification-icon">
+                  <Icon size={18} aria-hidden="true" />
+                </span>
+                <div className="owner-notification-copy">
+                  <p>{n.text}</p>
+                  <time className="owner-notification-date">
+                    {relativeTime(n.createdAt || n.time)}
+                  </time>
+                </div>
+                <button
+                  type="button"
+                  className="owner-notification-delete"
+                  title="Delete notification"
+                  aria-label="Delete notification"
+                  onClick={() => removeNotification(n.id)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </article>
+            );
+          })}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 export function Profile() {

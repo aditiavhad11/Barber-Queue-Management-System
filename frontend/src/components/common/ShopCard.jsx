@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { isShopOpenNow, getTemporaryClosure, formatDateDisplay } from "../../utils/closedDays";
-import { MapPin, AlertCircle, Sparkles, X } from "lucide-react";
-import { Rating, Badge, Empty } from "./ui";
+import { MapPin, AlertCircle, Sparkles } from "lucide-react";
+import { Rating, Badge, Empty, Modal } from "./ui";
 import { fmtMin } from "../../utils/eta";
 import { activeOf, etaFor } from "../../utils/ownerEta";
 import { api } from "../../services/api";
@@ -50,12 +50,55 @@ export default function ShopCard({ shop }) {
       </Link>
       <div className="px-5 pb-5 mt-auto"><button type="button" className="btn-ghost w-full inline-flex justify-center items-center gap-2" onClick={openOffers}><Sparkles size={15} />View Offers</button></div>
 
-      {showOffers && <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 p-0 md:p-6" onClick={() => setShowOffers(false)} role="presentation">
-        <section role="dialog" aria-modal="true" aria-labelledby={`offers-title-${shop.id}`} className="bg-card w-full max-w-2xl border border-khaki p-5 md:p-7 max-h-[90vh] overflow-y-auto rounded-t-lg md:rounded-lg" onClick={(event) => event.stopPropagation()}>
-          <div className="flex items-start justify-between gap-3 mb-5"><div><p className="label">{shop.name}</p><h2 id={`offers-title-${shop.id}`} className="font-serif text-3xl">Schemes & Offers</h2></div><button className="btn-ghost" onClick={() => setShowOffers(false)} aria-label="Close offers"><X size={18} /></button></div>
-          {loadingOffers ? <p className="py-10 text-center text-soft">Loading offers…</p> : offersError ? <p className="border border-rose/30 bg-rose/10 text-rose p-3 text-sm" role="alert">{offersError}</p> : offers.length === 0 ? <Empty title="No offers available" text="This shop has no published schemes right now." /> : <div className="space-y-4">{offers.map((offer) => <article key={offer.id} className="border border-khaki rounded-md overflow-hidden">{offer.imageUrl && <img src={offer.imageUrl} alt={`${offer.title} offer banner`} className="w-full max-h-56 object-cover" />}<div className="p-4 md:p-5"><div className="flex flex-wrap justify-between gap-2 items-start"><h3 className="font-serif text-2xl">{offer.title}</h3><Badge tone={offer.status === "active" ? "ok" : offer.status === "expired" ? "alert" : "warn"}>{offerStatus(offer.status)}</Badge></div><p className="mt-2 whitespace-pre-wrap">{offer.description}</p>{offer.offerType === "bogo" && <><p className="text-sm mt-2">Buy {offer.serviceIds.map((serviceId) => `${offer.requiredQuantities?.[serviceId] || 1} required ${serviceNames.get(serviceId) || "service"}`).join(" + ")}</p><p className="text-sm">{offer.rewardSelectionEnabled ? `Choose up to ${offer.maxRewardCount || 1} free reward(s):` : `Get ${offer.freeQuantity} free reward(s):`} {(offer.rewardServiceIds?.length ? offer.rewardServiceIds : offer.rewardServiceId ? [offer.rewardServiceId] : []).map((rewardId) => serviceNames.get(String(rewardId)) || "reward service").join(", ")}.</p></>}<p className="font-medium mt-3">{offer.offerType === "bogo" ? "Customer selects the free reward(s) at booking" : offer.discountType === "percentage" ? `${offer.discountValue}% off` : `₹${offer.discountValue.toFixed(2)} off`}</p><dl className="grid sm:grid-cols-2 gap-x-5 gap-y-2 text-sm mt-4"><div><dt className="label">Valid</dt><dd>{offerDate(offer.startsAt)} – {offerDate(offer.endsAt)}</dd></div><div><dt className="label">Promo code</dt><dd>{offer.promoCode || "Automatic when eligible"}</dd></div><div><dt className="label">Services</dt><dd>{offer.allServices ? "All shop services" : offer.serviceIds.map((serviceId) => serviceNames.get(serviceId) || "Unavailable service").join(", ")}</dd></div><div><dt className="label">Barbers</dt><dd>{offer.allBarbers ? "All barbers" : offer.barberIds.map((barberId) => barberNames.get(barberId) || "Unavailable barber").join(", ")}</dd></div>{offer.minimumAmount > 0 && <div><dt className="label">Minimum booking</dt><dd>₹{offer.minimumAmount.toFixed(2)}</dd></div>}{offer.maximumDiscount != null && <div><dt className="label">Maximum discount</dt><dd>₹{offer.maximumDiscount.toFixed(2)}</dd></div>}{offer.usageLimit != null && <div><dt className="label">Total uses</dt><dd>Limited to {offer.usageLimit}</dd></div>}{offer.perCustomerLimit != null && <div><dt className="label">Per customer</dt><dd>{offer.perCustomerLimit} use(s)</dd></div>}</dl>{offer.terms && <div className="border-t border-khaki mt-4 pt-3"><p className="label">Terms and conditions</p><p className="text-sm whitespace-pre-wrap">{offer.terms}</p></div>}</div></article>)}</div>}
-        </section>
-      </div>}
+      {showOffers && (
+        <Modal
+          title="Schemes & Offers"
+          subtitle={shop.name}
+          size="large"
+          onClose={() => setShowOffers(false)}
+        >
+          {loadingOffers ? (
+            <p className="py-10 text-center text-soft">Loading offers…</p>
+          ) : offersError ? (
+            <p className="border border-rose/30 bg-rose/10 text-rose p-3 text-sm" role="alert">{offersError}</p>
+          ) : offers.length === 0 ? (
+            <Empty title="No offers available" text="This shop has no published schemes right now." />
+          ) : (
+            <div className="space-y-4">
+              {offers.map((offer) => (
+                <article key={offer.id} className="border border-khaki rounded-md overflow-hidden">
+                  {offer.imageUrl && <img src={offer.imageUrl} alt={`${offer.title} offer banner`} className="w-full max-h-56 object-cover" />}
+                  <div className="p-4 md:p-5">
+                    <div className="flex flex-wrap justify-between gap-2 items-start">
+                      <h3 className="font-serif text-2xl">{offer.title}</h3>
+                      <Badge tone={offer.status === "active" ? "ok" : offer.status === "expired" ? "alert" : "warn"}>{offerStatus(offer.status)}</Badge>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap">{offer.description}</p>
+                    {offer.offerType === "bogo" && (
+                      <>
+                        <p className="text-sm mt-2">Buy {offer.serviceIds.map((serviceId) => `${offer.requiredQuantities?.[serviceId] || 1} required ${serviceNames.get(serviceId) || "service"}`).join(" + ")}</p>
+                        <p className="text-sm">{offer.rewardSelectionEnabled ? `Choose up to ${offer.maxRewardCount || 1} free reward(s):` : `Get ${offer.freeQuantity} free reward(s):`} {(offer.rewardServiceIds?.length ? offer.rewardServiceIds : offer.rewardServiceId ? [offer.rewardServiceId] : []).map((rewardId) => serviceNames.get(String(rewardId)) || "reward service").join(", ")}.</p>
+                      </>
+                    )}
+                    <p className="font-medium mt-3">{offer.offerType === "bogo" ? "Customer selects the free reward(s) at booking" : offer.discountType === "percentage" ? `${offer.discountValue}% off` : `₹${offer.discountValue.toFixed(2)} off`}</p>
+                    <dl className="grid sm:grid-cols-2 gap-x-5 gap-y-2 text-sm mt-4">
+                      <div><dt className="label">Valid</dt><dd>{offerDate(offer.startsAt)} – {offerDate(offer.endsAt)}</dd></div>
+                      <div><dt className="label">Promo code</dt><dd>{offer.promoCode || "Automatic when eligible"}</dd></div>
+                      <div><dt className="label">Services</dt><dd>{offer.allServices ? "All shop services" : offer.serviceIds.map((serviceId) => serviceNames.get(serviceId) || "Unavailable service").join(", ")}</dd></div>
+                      <div><dt className="label">Barbers</dt><dd>{offer.allBarbers ? "All barbers" : offer.barberIds.map((barberId) => barberNames.get(barberId) || "Unavailable barber").join(", ")}</dd></div>
+                      {offer.minimumAmount > 0 && <div><dt className="label">Minimum booking</dt><dd>₹{offer.minimumAmount.toFixed(2)}</dd></div>}
+                      {offer.maximumDiscount != null && <div><dt className="label">Maximum discount</dt><dd>₹{offer.maximumDiscount.toFixed(2)}</dd></div>}
+                      {offer.usageLimit != null && <div><dt className="label">Total uses</dt><dd>Limited to {offer.usageLimit}</dd></div>}
+                      {offer.perCustomerLimit != null && <div><dt className="label">Per customer</dt><dd>{offer.perCustomerLimit} use(s)</dd></div>}
+                    </dl>
+                    {offer.terms && <div className="border-t border-khaki mt-4 pt-3"><p className="label">Terms and conditions</p><p className="text-sm whitespace-pre-wrap">{offer.terms}</p></div>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
     </article>
   );
 }

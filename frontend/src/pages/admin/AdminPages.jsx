@@ -2,6 +2,14 @@ import { relativeTime } from "../../utils/relativeTime";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  AlertCircle,
+  Building2,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  CreditCard,
   Eye,
   Check,
   X,
@@ -9,9 +17,17 @@ import {
   RotateCcw,
   Search,
   Bell,
+  Mail,
+  MapPin,
+  Phone,
   ShieldCheck,
   Save,
+  Scissors,
+  Star,
+  Store,
   Trash2,
+  UserRound,
+  Users,
   ExternalLink,
 } from "lucide-react";
 import { useOwner } from "../../hooks/useOwnerStore";
@@ -32,6 +48,7 @@ const fmtStatus = (s) =>
     rejected: "Rejected",
     suspended: "Suspended",
   })[s] || s;
+const ADMIN_SHOPS_PAGE_SIZE = 10;
 
 function Table({ children }) {
   return (
@@ -52,7 +69,7 @@ function Td({ children }) {
 }
 
 export function AdminDashboard() {
-  const { shops, adminData, removeNotification } = useOwner();
+  const { shops, adminData, removeNotification, serverUsers } = useOwner();
   const payments = shops.flatMap((s) => s.payments || []);
   const pending = shops.filter((s) => s.status === "pending").length;
   const active = shops.filter(
@@ -62,93 +79,150 @@ export function AdminDashboard() {
     .filter((p) => p.status === "Successful")
     .reduce((n, p) => n + p.amount, 0);
   const stats = [
-    ["Total shops", shops.length],
-    ["Pending approvals", pending],
-    ["Active shops", active],
-    ["Successful payments", "₹" + successful],
+    { label: "Total shops", value: shops.length, Icon: Store, tone: "gold" },
+    {
+      label: "Pending approvals",
+      value: pending,
+      Icon: Clock3,
+      tone: "amber",
+    },
+    { label: "Active shops", value: active, Icon: CircleCheck, tone: "green" },
+    {
+      label: "Successful payments",
+      value: "₹" + successful,
+      Icon: CreditCard,
+      tone: "brown",
+    },
   ];
   return (
-    <>
-      <PageHead
-        title="Dashboard"
-        sub="Platform health, approvals and recent activity."
-      />
-      <dl className="grid grid-cols-2 md:grid-cols-4 border-y border-khaki divide-x divide-khaki">
-        {stats.map(([k, v]) => (
-          <div className="p-5" key={k}>
-            <dt className="label">{k}</dt>
-            <dd className="font-serif text-4xl mt-1">{v}</dd>
+    <div className="admin-dashboard-page">
+      <header className="admin-dashboard-hero">
+        <div>
+          <p className="label">ADMIN CONTROL CENTER</p>
+          <h1>Platform overview</h1>
+          <p>Monitor shop activity, review submissions and track payments.</p>
+        </div>
+        <span className="admin-dashboard-hero-mark">
+          <Building2 size={26} />
+        </span>
+      </header>
+      <dl className="admin-kpi-grid">
+        {stats.map(({ label, value, Icon, tone }) => (
+          <div className={`admin-kpi-card tone-${tone}`} key={label}>
+            <dt>
+              <span className="admin-kpi-icon"><Icon size={19} /></span>
+              {label}
+            </dt>
+            <dd>{value}</dd>
           </div>
         ))}
       </dl>
-      <div className="grid md:grid-cols-3 gap-8 mt-10">
-        <section className="border border-khaki p-5">
-          <h2 className="text-2xl mb-3">Approval queue</h2>
+      <div className="admin-dashboard-grid">
+        <section className="admin-dashboard-panel admin-approval-panel">
+          <div className="admin-panel-heading">
+            <div>
+              <p className="label">Requires attention</p>
+              <h2>Approval queue</h2>
+            </div>
+            {pending > 0 && <span className="admin-panel-count">{pending}</span>}
+          </div>
           {shops
             .filter((s) => s.status === "pending")
             .slice(0, 4)
-            .map((s) => (
-              <div
-                key={s.id}
-                className="py-3 border-b border-khaki flex justify-between"
-              >
-                <span>
-                  {s.name}
-                  <br />
-                  <small>{s.address}</small>
-                </span>
-                <StatusBadge s="Pending" />
-              </div>
-            ))}
+            .map((s) => {
+              const owner = serverUsers.find((user) => user.id === s.ownerId);
+              return (
+                <Link
+                  key={s.id}
+                  to={`/admin/approvals?shopId=${encodeURIComponent(s.id)}`}
+                  className="admin-pending-card"
+                >
+                  <span className="admin-pending-icon"><Store size={17} /></span>
+                  <span className="admin-pending-copy">
+                    <strong>{s.name}</strong>
+                    <span>{owner?.name || "Owner submission"}</span>
+                    <small>{s.address}</small>
+                  </span>
+                  <StatusBadge s="Pending" />
+                </Link>
+              );
+            })}
           {!pending && (
-            <p className="text-sm text-coffee/60">No shops awaiting review.</p>
+            <div className="admin-empty-state">
+              <span><CircleCheck size={20} /></span>
+              <strong>Queue is clear</strong>
+              <p>No shops are awaiting review.</p>
+            </div>
           )}
           <Link
             to="/admin/approvals"
-            className="underline text-sm mt-4 inline-block"
+            className="admin-panel-link"
           >
-            Review submissions
+            Review submissions <ChevronRight size={16} />
           </Link>
         </section>
-        <section className="border border-khaki p-5">
-          <h2 className="text-2xl mb-3">Recent payments</h2>
+        <section className="admin-dashboard-panel">
+          <div className="admin-panel-heading">
+            <div>
+              <p className="label">Latest activity</p>
+              <h2>Recent payments</h2>
+            </div>
+            <span className="admin-panel-heading-icon"><CreditCard size={18} /></span>
+          </div>
           {payments.slice(0, 5).map((p) => (
             <div
               key={p.id}
-              className="py-2 border-b border-khaki flex justify-between text-sm"
+              className="admin-payment-row"
             >
-              <span>
-                {p.customer}
-                <br />
+              <span className="admin-payment-avatar"><UserRound size={16} /></span>
+              <span className="admin-payment-copy">
+                <strong>{p.customer || "Customer"}</strong>
                 <small>{p.id}</small>
               </span>
-              <span>
-                ₹{p.amount}
-                <br />
+              <span className="admin-payment-meta">
+                <strong>₹{p.amount}</strong>
                 <StatusBadge s={p.status} />
               </span>
             </div>
           ))}
+          {!payments.length && (
+            <div className="admin-empty-state">
+              <span><CreditCard size={20} /></span>
+              <strong>No payments yet</strong>
+              <p>Completed transactions will appear here.</p>
+            </div>
+          )}
         </section>
-        <section className="border border-khaki p-5">
-          <h2 className="text-2xl mb-3">Platform alerts</h2>
+        <section className="admin-dashboard-panel">
+          <div className="admin-panel-heading">
+            <div>
+              <p className="label">System updates</p>
+              <h2>Platform alerts</h2>
+            </div>
+            <span className="admin-panel-heading-icon"><Bell size={18} /></span>
+          </div>
           {!adminData.notifications.length ? (
-            <p className="text-sm text-coffee/60">No platform alerts.</p>
+            <div className="admin-empty-state">
+              <span><Bell size={20} /></span>
+              <strong>All quiet</strong>
+              <p>There are no platform alerts right now.</p>
+            </div>
           ) : (
             adminData.notifications.map((n) => (
               <div
                 key={n.id}
-                className="py-2 border-b border-khaki text-sm flex items-start justify-between gap-3"
+                className="admin-alert-row"
               >
-                <p>
-                  {n.text}
-                  <br />
+                <span className="admin-alert-icon"><AlertCircle size={16} /></span>
+                <span className="admin-alert-copy">
+                  <span>{n.text}</span>
                   <small>{relativeTime(n.createdAt || n.time)}</small>
-                </p>
+                </span>
                 <button
                   type="button"
-                  className="text-coffee/50 hover:text-rose"
+                  className="admin-icon-action"
                   title="Delete notification"
+                  aria-label="Delete notification"
                   onClick={() => removeNotification(n.id)}
                 >
                   <Trash2 size={15} />
@@ -158,7 +232,7 @@ export function AdminDashboard() {
           )}
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -204,7 +278,7 @@ export function ShopApprovals() {
     }
   };
   return (
-    <>
+    <div className="admin-approvals-page">
       <PageHead
         title="Shop Approvals"
         sub="Review the complete Owner submission before changing its platform status."
@@ -215,33 +289,50 @@ export function ShopApprovals() {
           text="New Owner submissions will appear here."
         />
       ) : (
-        <div className="space-y-3">
-          {pending.map((s) => (
-            <div
-              key={s.id}
-              className="border border-khaki p-5 flex flex-wrap justify-between gap-4"
-            >
-              <div>
-                <div className="flex gap-2 items-center">
-                  <h2 className="text-2xl">{s.name}</h2>
-                  <StatusBadge s="Pending" />
+        <div className="admin-approval-list">
+          {pending.map((s) => {
+            const owner = serverUsers.find((user) => user.id === s.ownerId);
+            return (
+              <article key={s.id} className="admin-approval-card">
+                <div className="admin-approval-card-main">
+                  <div className="admin-approval-title">
+                    <span className="admin-approval-shop-icon"><Store size={20} /></span>
+                    <div>
+                      <div className="admin-approval-name-line">
+                        <h2>{s.name}</h2>
+                        <StatusBadge s="Pending" />
+                      </div>
+                      <p className="admin-approval-id">Submission · {s.id}</p>
+                    </div>
+                  </div>
+                  <div className="admin-approval-details">
+                    <span><UserRound size={15} /> {owner?.name || "Owner details unavailable"}</span>
+                    {owner?.email && <span><Mail size={15} /> {owner.email}</span>}
+                    {s.contact && <span><Phone size={15} /> {s.contact}</span>}
+                    {s.address && <span><MapPin size={15} /> {s.address}</span>}
+                  </div>
+                  {s.description && (
+                    <p className="admin-approval-description">{s.description}</p>
+                  )}
                 </div>
-                <p className="text-sm text-coffee/60 mt-1">
-                  {s.address} · {s.contact}
-                </p>
-                <p className="text-sm mt-2">{s.description}</p>
-              </div>
-              <button className="btn" onClick={() => setSelected(s)}>
-                <Eye size={16} />
-                View complete submission
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  className="btn admin-approval-view"
+                  onClick={() => setSelected(s)}
+                >
+                  <Eye size={16} />
+                  View complete submission
+                </button>
+              </article>
+            );
+          })}
         </div>
       )}
       {selected && (
         <Modal
           title={selected.name}
+          subtitle="Review the shop details and approval status."
+          size="large"
           onClose={closeModal}
           actions={
             <>
@@ -272,44 +363,51 @@ export function ShopApprovals() {
             </>
           }
         >
-          <div className="space-y-5 text-sm">
-            <div className="grid md:grid-cols-2 gap-3">
-              <div>
-                <span className="label">Owner</span>
-                <p>
-                  {serverUsers.find((u) => u.id === selected.ownerId)?.name ||
-                    selected.ownerId ||
-                    "-"}
-                </p>
+          <div className="admin-review-content text-sm">
+            <section className="admin-review-section">
+              <h3><UserRound size={17} /> Owner & account</h3>
+              <div className="admin-review-detail-grid">
+                <div>
+                  <span className="label">Owner</span>
+                  <p>
+                    {serverUsers.find((u) => u.id === selected.ownerId)?.name ||
+                      selected.ownerId ||
+                      "-"}
+                  </p>
+                </div>
+                <div>
+                  <span className="label">Owner email</span>
+                  <p>
+                    {serverUsers.find((u) => u.id === selected.ownerId)?.email ||
+                      "-"}
+                  </p>
+                </div>
+                <div>
+                  <span className="label">Shop contact</span>
+                  <p>{selected.contact || "-"}</p>
+                </div>
+                <div>
+                  <span className="label">Shop login email</span>
+                  <p>{selected.loginEmail || "Not configured"}</p>
+                </div>
               </div>
-              <div>
-                <span className="label">Owner email</span>
-                <p>
-                  {serverUsers.find((u) => u.id === selected.ownerId)?.email ||
-                    "-"}
-                </p>
+            </section>
+            <section className="admin-review-section">
+              <h3><MapPin size={17} /> Shop location & hours</h3>
+              <div className="admin-review-detail-grid">
+                <div>
+                  <span className="label">Address</span>
+                  <p>{selected.address || "-"}</p>
+                </div>
+                <div>
+                  <span className="label">Hours</span>
+                  <p>
+                    {selected.hours?.open} – {selected.hours?.close}
+                  </p>
+                </div>
               </div>
-              <div>
-                <span className="label">Contact</span>
-                <p>{selected.contact}</p>
-              </div>
-              <div>
-                <span className="label">Shop login email</span>
-                <p>{selected.loginEmail || "Not configured"}</p>
-              </div>
-              <div>
-                <span className="label">Address</span>
-                <p>{selected.address}</p>
-              </div>
-              <div>
-                <span className="label">Hours</span>
-                <p>
-                  {selected.hours?.open} – {selected.hours?.close}
-                </p>
-              </div>
-            </div>
-            <div>
-              <span className="label">Exact location</span>
+              <div className="admin-review-location">
+                <span className="label">Exact location</span>
               {selected.location?.lat != null &&
               selected.location?.lng != null ? (
                 <a
@@ -324,11 +422,12 @@ export function ShopApprovals() {
               ) : (
                 <p>Not configured</p>
               )}
-            </div>
+              </div>
+            </section>
             {selected.photos?.length > 0 && (
-              <div>
-                <span className="label">Shop photos</span>
-                <div className="grid grid-cols-2 gap-2 mt-2">
+              <section className="admin-review-section">
+                <h3><Building2 size={17} /> Shop photos</h3>
+                <div className="admin-review-photos">
                   {selected.photos.map((p) => (
                     <img
                       key={p.id}
@@ -338,30 +437,29 @@ export function ShopApprovals() {
                     />
                   ))}
                 </div>
-              </div>
+              </section>
             )}
-            <div>
-              <span className="label">Services, pricing & duration</span>
+            <section className="admin-review-section">
+              <h3><Scissors size={17} /> Services & pricing</h3>
               {(selected.services || []).map((x, i) => (
-                <p
+                <div
                   key={i}
-                  className="flex justify-between border-b border-khaki py-2"
+                  className="admin-review-service-row"
                 >
                   <span>
                     {x.name} {x.enabled === false ? "(Disabled)" : ""}
                   </span>
-                  <span>
-                    ₹{x.price} · {x.duration} min
-                  </span>
-                </p>
+                  <span>₹{x.price} · {x.duration} min</span>
+                </div>
               ))}
-            </div>
-            <div>
-              <span className="label">Barbers</span>
+            </section>
+            <section className="admin-review-section">
+              <h3><Users size={17} /> Barbers</h3>
+              <div className="admin-review-barbers">
               {(selected.barbers || selected.barbersList || []).map((b, i) => (
                 <div
                   key={b.id || i}
-                  className="border border-khaki p-3 mt-2 flex items-center gap-3"
+                  className="admin-review-barber"
                 >
                   <img
                     src={b.photo || ""}
@@ -388,23 +486,29 @@ export function ShopApprovals() {
                   </div>
                 </div>
               ))}
-            </div>
-            <div>
-              <span className="label">Availability</span>
+              </div>
+            </section>
+            <section className="admin-review-section">
+              <h3><CalendarDays size={17} /> Availability & policies</h3>
+              <div className="admin-review-detail-grid">
+                <div>
+                  <span className="label">Availability</span>
               <p>
                 {selected.availability?.mode || "Queue"} ·{" "}
                 {(selected.availability?.days || []).join(", ")}
               </p>
               <p>{selected.availability?.note || ""}</p>
-            </div>
-            <div>
-              <span className="label">Policies</span>
-              {Object.entries(selected.policy || {}).map(([k, v]) => (
-                <p key={k} className="mt-1">
-                  <b>{k}:</b> {v}
-                </p>
-              ))}
-            </div>
+                </div>
+                <div>
+                  <span className="label">Policies</span>
+                  {Object.entries(selected.policy || {}).map(([k, v]) => (
+                    <p key={k} className="mt-1">
+                      <b>{k}:</b> {v}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            </section>
             {selected.status === "rejected" && selected.rejection && (
               <div className="border border-rose/30 bg-rose/10 p-4 text-rose">
                 <span className="label !text-rose">
@@ -430,16 +534,43 @@ export function ShopApprovals() {
           </div>
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 
 export function AllShops() {
   const { shops, adminUpdateShop, serverUsers } = useOwner();
   const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [busy, setBusy] = useState("");
-  const rows = shops.filter((s) =>
-    `${s.name} ${s.address}`.toLowerCase().includes(q.toLowerCase()),
+  const [page, setPage] = useState(1);
+  const normalizedQuery = q.trim().toLowerCase();
+  const rows = shops.filter((shop) => {
+    const matchesSearch = `${shop.name} ${shop.address}`
+      .toLowerCase()
+      .includes(normalizedQuery);
+    const matchesStatus =
+      statusFilter === "all" || shop.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+  const totalPages = Math.ceil(rows.length / ADMIN_SHOPS_PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(totalPages, 1));
+  const pageStart = (currentPage - 1) * ADMIN_SHOPS_PAGE_SIZE;
+  const pageRows = rows.slice(
+    pageStart,
+    pageStart + ADMIN_SHOPS_PAGE_SIZE,
+  );
+  const filterOptions = [
+    { key: "all", label: "All" },
+    { key: "pending", label: "Pending" },
+    { key: "approved", label: "Approved" },
+    { key: "suspended", label: "Suspended" },
+  ];
+  const pageWindowStart = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+  const pageWindowEnd = Math.min(totalPages, pageWindowStart + 4);
+  const pageNumbers = Array.from(
+    { length: Math.max(0, pageWindowEnd - pageWindowStart + 1) },
+    (_, index) => pageWindowStart + index,
   );
   const change = async (s, status) => {
     setBusy(s.id);
@@ -457,77 +588,179 @@ export function AllShops() {
     }
   };
   return (
-    <>
+    <div className="admin-shops-page">
       <PageHead
         title="All Shops"
         sub="The same shared shop registry used by Owner submissions."
       />
-      <div className="relative mb-5">
-        <Search size={17} className="absolute left-4 top-3.5 text-coffee/50" />
+      <div className="admin-shop-toolbar">
+        <div className="admin-shop-search">
+          <Search size={18} />
         <input
-          className="input pl-11"
-          placeholder="Search shops"
+            className="input"
+            aria-label="Search shops"
+          placeholder="Search shops by name or address..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
         />
+          {q && (
+            <button
+              type="button"
+              onClick={() => {
+                setQ("");
+                setPage(1);
+              }}
+              aria-label="Clear shop search"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <div className="admin-shop-status-filters" role="group" aria-label="Filter shops by status">
+          {filterOptions.map(({ key, label }) => {
+            const count =
+              key === "all"
+                ? shops.length
+                : shops.filter((shop) => shop.status === key).length;
+            return (
+              <button
+                type="button"
+                key={key}
+                className={statusFilter === key ? "is-active" : ""}
+                aria-pressed={statusFilter === key}
+                onClick={() => {
+                  setStatusFilter(key);
+                  setPage(1);
+                }}
+              >
+                {label}<span>{count}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <Table>
-        <thead>
-          <tr>
-            <Th>Shop</Th>
-            <Th>Owner</Th>
-            <Th>Status</Th>
-            <Th>Address</Th>
-            <Th>Action</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((s) => {
+      <div className="admin-shop-results">
+        <p>
+          {rows.length
+            ? `Showing ${pageStart + 1}–${Math.min(pageStart + ADMIN_SHOPS_PAGE_SIZE, rows.length)} of ${rows.length} shops`
+            : "No shops match your search"}
+        </p>
+        <span>{rows.length} result{rows.length === 1 ? "" : "s"}</span>
+      </div>
+      {!rows.length ? (
+        <Empty
+          title="No shops found"
+          text="Try another search or choose a different status filter."
+        />
+      ) : (
+        <div className="admin-shop-list">
+          {pageRows.map((s) => {
             const owner = serverUsers.find((u) => u.id === s.ownerId);
             return (
-              <tr key={s.id}>
-                <Td>
-                  <b>{s.name}</b>
-                  <br />
-                  <small>{s.id}</small>
-                </Td>
-                <Td>{owner?.email || owner?.name || "-"}</Td>
-                <Td>
+              <article key={s.id} className="admin-shop-card">
+                <div className="admin-shop-card-main">
+                  <div className="admin-shop-identity">
+                    <span className="admin-shop-icon"><Store size={19} /></span>
+                    <div>
+                      <h2>{s.name}</h2>
+                      <p>Shop ID · {s.id}</p>
+                    </div>
+                  </div>
+                  <div className="admin-shop-owner">
+                    <span className="label">Owner</span>
+                    <strong>{owner?.name || owner?.email || "-"}</strong>
+                    {owner?.name && owner?.email && <span>{owner.email}</span>}
+                  </div>
+                  <div className="admin-shop-address">
+                    <span className="label">Address</span>
+                    <span><MapPin size={15} /> {s.address || "-"}</span>
+                  </div>
+                  <div className="admin-shop-status">
+                    <span className="label">Status</span>
                   <StatusBadge s={fmtStatus(s.status)} />
-                </Td>
-                <Td>{s.address || "-"}</Td>
-                <Td>
+                  </div>
+                </div>
+                <div className="admin-shop-actions">
                   {s.status === "suspended" ? (
                     <button
-                      className="underline"
+                      className="admin-shop-action"
                       disabled={busy === s.id}
                       onClick={() => change(s, "approved")}
                     >
+                      <RotateCcw size={15} />
                       {busy === s.id ? "Updating..." : "Reactivate"}
                     </button>
                   ) : s.status === "approved" ? (
                     <button
-                      className="underline text-rose"
+                      className="admin-shop-action is-danger"
                       disabled={busy === s.id}
                       onClick={() => change(s, "suspended")}
                     >
+                      <Ban size={15} />
                       {busy === s.id ? "Suspending..." : "Suspend"}
                     </button>
                   ) : (
                     <Link
-                      className="underline"
-                      to={`/admin/approvals?shopId=${s.id}`}
+                      className="admin-shop-action is-primary"
+                      to={`/admin/approvals?shopId=${encodeURIComponent(s.id)}`}
                     >
+                      <Eye size={15} />
                       Review
                     </Link>
                   )}
-                </Td>
-              </tr>
+                </div>
+              </article>
             );
           })}
-        </tbody>
-      </Table>
-    </>
+        </div>
+      )}
+      {totalPages > 1 && (
+        <nav className="admin-shop-pagination" aria-label="Shop pages">
+          <button
+            type="button"
+            onClick={() => setPage(currentPage - 1)}
+            disabled={currentPage === 1}
+          >
+            <ChevronLeft size={16} /> Previous
+          </button>
+          {pageWindowStart > 1 && (
+            <>
+              <button type="button" onClick={() => setPage(1)}>1</button>
+              {pageWindowStart > 2 && <span aria-hidden="true">…</span>}
+            </>
+          )}
+          {pageNumbers.map((pageNumber) => (
+            <button
+              type="button"
+              key={pageNumber}
+              onClick={() => setPage(pageNumber)}
+              aria-current={currentPage === pageNumber ? "page" : undefined}
+              className={currentPage === pageNumber ? "is-current" : ""}
+            >
+              {pageNumber}
+            </button>
+          ))}
+          {pageWindowEnd < totalPages && (
+            <>
+              {pageWindowEnd < totalPages - 1 && <span aria-hidden="true">…</span>}
+              <button type="button" onClick={() => setPage(totalPages)}>
+                {totalPages}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setPage(currentPage + 1)}
+            disabled={currentPage === totalPages}
+          >
+            Next <ChevronRight size={16} />
+          </button>
+        </nav>
+      )}
+    </div>
   );
 }
 
@@ -561,7 +794,7 @@ export function Customers() {
     (shop.payments || []).map((p) => ({ ...p, shopName: shop.name })),
   );
   return (
-    <>
+    <div className="admin-customers-page">
       <PageHead
         title="Customers"
         sub="Customer accounts, booking count, shops and services."
@@ -572,71 +805,75 @@ export function Customers() {
           text="Customer accounts will appear here after registration."
         />
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <Th>ID</Th>
-              <Th>Customer</Th>
-              <Th>Email</Th>
-              <Th>Bookings</Th>
-              <Th>Booking details</Th>
-              <Th>Status</Th>
-            </tr>
-          </thead>
-          <tbody>
+        <div className="admin-customer-grid">
             {accounts.map((a) => {
               const mine = bookings.filter((p) => p.customerId === a.id);
               return (
-                <tr key={a.id}>
-                  <Td>{a.id}</Td>
-                  <Td>{a.name}</Td>
-                  <Td>{a.email}</Td>
-                  <Td>{mine.length}</Td>
-                  <Td>
+                <article key={a.id} className="admin-customer-card">
+                  <header className="admin-customer-card-heading">
+                    <span className="admin-directory-icon"><UserRound size={19} /></span>
+                    <div>
+                      <h2>{a.name}</h2>
+                      <p>Customer ID · {a.id}</p>
+                    </div>
+                    <StatusBadge s="Active" />
+                  </header>
+                  <div className="admin-customer-email">
+                    <span className="label">Email address</span>
+                    <strong>{a.email}</strong>
+                  </div>
+                  <div className="admin-customer-booking-summary">
+                    <span>
+                      <strong>{mine.length}</strong>
+                      {mine.length === 1 ? " booking" : " bookings"}
+                    </span>
                     {mine.length ? (
                       <button
-                        className="underline"
+                        type="button"
+                        className="admin-record-action"
                         onClick={() =>
                           setSelected({ customer: a, bookings: mine })
                         }
                       >
-                        View shops & services
+                        View shops & services <Eye size={15} />
                       </button>
                     ) : (
-                      "No bookings"
+                      <span className="admin-no-bookings">No booking history</span>
                     )}
-                  </Td>
-                  <Td>
-                    <StatusBadge s="Active" />
-                  </Td>
-                </tr>
+                  </div>
+                </article>
               );
             })}
-          </tbody>
-        </Table>
+        </div>
       )}
       {selected && (
         <Modal
           title={`${selected.customer.name}'s bookings`}
+          subtitle="Booking history and service details."
+          size="standard"
           onClose={() => setSelected(null)}
         >
-          <div className="space-y-3">
+          <div className="admin-customer-bookings">
             {selected.bookings.map((p) => (
-              <div key={p.id} className="border border-khaki p-3">
-                <div className="flex justify-between gap-3">
-                  <b>{p.shopName}</b>
-                  <span>₹{p.amount}</span>
+              <article key={p.id} className="admin-customer-booking">
+                <div className="admin-customer-booking-heading">
+                  <div>
+                    <h3>{p.shopName}</h3>
+                    <p>{p.service}</p>
+                  </div>
+                  <strong>₹{p.amount}</strong>
                 </div>
-                <p className="text-sm mt-1">{p.service}</p>
-                <p className="text-xs text-coffee/60 mt-1">
-                  {p.barber} · {p.date} {p.time} · {p.status}
-                </p>
-              </div>
+                <div className="admin-customer-booking-meta">
+                  <span>{p.barber}</span>
+                  <span>{p.date} {p.time}</span>
+                  <StatusBadge s={p.status} />
+                </div>
+              </article>
             ))}
           </div>
         </Modal>
       )}
-    </>
+    </div>
   );
 }
 export function Barbers() {
@@ -660,30 +897,52 @@ export function Barbers() {
 }
 
 function SimplePeople({ title, sub, rows, headers }) {
+  const isOwnerDirectory = title === "Owners";
+  const Icon = isOwnerDirectory ? Store : Scissors;
   return (
-    <>
+    <div className={`admin-directory-page ${isOwnerDirectory ? "admin-owners-page" : "admin-barbers-page"}`}>
       <PageHead title={title} sub={sub} />
-      <Table>
-        <thead>
-          <tr>
-            {headers.map((h) => (
-              <Th key={h}>{h}</Th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((x, j) => (
-                <Td key={j}>
-                  {j === r.length - 1 ? <StatusBadge s={x} /> : x}
-                </Td>
+      {!rows.length ? (
+        <Empty
+          title={`No ${title.toLowerCase()} yet`}
+          text={`${title} associated with the platform will appear here.`}
+        />
+      ) : (
+        <div className="admin-directory-table">
+          <Table>
+            <thead>
+              <tr>
+                {headers.map((header) => (
+                  <Th key={header}>{header}</Th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index}>
+                  {row.map((value, cellIndex) => (
+                    <Td key={cellIndex}>
+                      {cellIndex === row.length - 1 ? (
+                        <StatusBadge s={value} />
+                      ) : cellIndex === 1 ? (
+                        <span className="admin-directory-name">
+                          <span className="admin-directory-icon">
+                            <Icon size={16} />
+                          </span>
+                          <strong>{value}</strong>
+                        </span>
+                      ) : (
+                        value
+                      )}
+                    </Td>
+                  ))}
+                </tr>
               ))}
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-    </>
+            </tbody>
+          </Table>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -691,7 +950,7 @@ export function Payments() {
   const { shops } = useOwner();
   const payments = shops.flatMap((s) => s.payments || []);
   return (
-    <>
+    <div className="admin-payments-page">
       <PageHead title="Payments" sub="Platform payment transactions." />
       {!payments.length ? (
         <Empty
@@ -699,48 +958,47 @@ export function Payments() {
           text="Payments will appear after a customer joins a queue through mock payment."
         />
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              {["ID", "Customer", "Service", "Amount", "Date", "Status"].map(
-                (h) => (
-                  <Th key={h}>{h}</Th>
-                ),
-              )}
-            </tr>
-          </thead>
-          <tbody>
+        <div className="admin-payment-list">
             {payments.map((p) => (
-              <tr key={p.id}>
-                <Td>{p.id}</Td>
-                <Td>{p.customer}</Td>
-                <Td>{p.service}</Td>
-                <Td>₹{p.amount}</Td>
-                <Td>
-                  {p.date}
-                  <br />
-                  {p.time}
-                </Td>
-                <Td>
-                  <StatusBadge s={p.status} />
-                </Td>
-              </tr>
+              <article key={p.id} className="admin-payment-card">
+                <span className="admin-payment-card-icon"><CreditCard size={18} /></span>
+                <div className="admin-payment-card-main">
+                  <div className="admin-payment-card-heading">
+                    <h2>{p.customer || "Customer"}</h2>
+                    <StatusBadge s={p.status} />
+                  </div>
+                  <p>{p.service || "Service"}</p>
+                  <span className="admin-payment-reference">Transaction · {p.id}</span>
+                </div>
+                <div className="admin-payment-card-date">
+                  <span className="label">Payment date</span>
+                  <strong>{p.date || "Date unavailable"}</strong>
+                  {p.time && <span>{p.time}</span>}
+                </div>
+                <div className="admin-payment-card-amount">
+                  <span className="label">Amount</span>
+                  <strong>₹{p.amount}</strong>
+                </div>
+              </article>
             ))}
-          </tbody>
-        </Table>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 export function Refunds() {
   return (
-    <>
+    <div className="admin-refunds-page">
       <PageHead title="Refunds" sub="Review and track refund requests." />
-      <Empty
-        title="No refunds yet"
-        text="Refund records will appear after a real refund request is created."
-      />
-    </>
+      <section className="admin-refunds-empty">
+        <span><RotateCcw size={23} /></span>
+        <div>
+          <p className="label">Refund processing</p>
+          <h2>No refund requests</h2>
+          <p>Refund records will appear here when an actual refund request is available.</p>
+        </div>
+      </section>
+    </div>
   );
 }
 export function Complaints() {
@@ -770,68 +1028,75 @@ export function Complaints() {
       .finally(() => setLoading(false));
   }, []);
   return (
-    <>
+    <div className="admin-complaints-page">
       <PageHead
         title="Complaints"
         sub="Customer complaints and resolution state."
       />
       {error && <p className="text-sm text-rose mb-4" role="alert">{error}</p>}
       {loading ? (
-        <p className="text-sm text-coffee/70">Loading complaints...</p>
+        <p className="admin-complaints-loading">Loading complaints...</p>
       ) : !rows.length ? (
         <Empty
           title="No complaints yet"
           text="Customer complaints will appear here after submission."
         />
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              {[
-                "ID",
-                "Customer",
-                "Shop",
-                "Target",
-                "Issue",
-                "Subject",
-                "Status",
-                "Created",
-              ].map((h) => (
-                <Th key={h}>{h}</Th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((c) => (
-              <tr key={c.id}>
-                <Td>{c.id}</Td>
-                <Td>{c.customerName || c.customerId}</Td>
-                <Td>{c.shop}</Td>
-                <Td>{c.targetType === "staff" ? `Staff: ${c.targetName || "Deleted staff member"}` : "Shop owner"}</Td>
-                <Td>{c.issueType}</Td>
-                <Td>
-                  <details>
-                    <summary className="cursor-pointer">{c.subject || c.issueType}</summary>
-                    <p className="text-xs text-coffee/70 mt-1 whitespace-pre-wrap">{c.description}</p>
-                  </details>
-                </Td>
-                <Td>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge s={c.status} />
-                    {c.targetType === "owner" && !["Resolved", "Closed"].includes(c.status) && (
-                      <button className="btn-ghost" disabled={busyId === c.id} onClick={() => updateStatus(c, c.status === "In Progress" ? "resolved" : "investigating")}>
-                        {busyId === c.id ? "Saving..." : c.status === "In Progress" ? "Resolve" : "Investigate"}
-                      </button>
-                    )}
+        <div className="admin-complaint-list">
+          {rows.map((c) => (
+            <article key={c.id} className="admin-complaint-card">
+              <div className="admin-complaint-main">
+                <div className="admin-complaint-heading">
+                  <div>
+                    <p className="label">{c.issueType} complaint</p>
+                    <h2>{c.subject || c.issueType}</h2>
                   </div>
-                </Td>
-                <Td>{relativeTime(c.createdAt)}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                  <StatusBadge s={c.status} />
+                </div>
+                <div className="admin-complaint-facts">
+                  <span><UserRound size={14} /> {c.customerName || c.customerId}</span>
+                  <span><Store size={14} /> {c.shop}</span>
+                  <span>
+                    {c.targetType === "staff"
+                      ? `Staff: ${c.targetName || "Deleted staff member"}`
+                      : "Shop owner"}
+                  </span>
+                  <time>{relativeTime(c.createdAt)}</time>
+                </div>
+                <details className="admin-complaint-description">
+                  <summary>View complaint details</summary>
+                  <p>{c.description}</p>
+                </details>
+                {c.resolvedAt && (
+                  <p className="admin-complaint-resolved">
+                    Resolved {relativeTime(c.resolvedAt)}
+                  </p>
+                )}
+              </div>
+              {c.targetType === "owner" && !["Resolved", "Closed"].includes(c.status) && (
+                <button
+                  type="button"
+                  className="admin-complaint-action"
+                  disabled={busyId === c.id}
+                  onClick={() =>
+                    updateStatus(
+                      c,
+                      c.status === "In Progress" ? "resolved" : "investigating",
+                    )
+                  }
+                >
+                  {busyId === c.id
+                    ? "Saving..."
+                    : c.status === "In Progress"
+                      ? "Resolve"
+                      : "Investigate"}
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -844,10 +1109,11 @@ export function Reviews() {
       s.name,
       r.rating,
       r.text,
+      r.date,
     ]),
   );
   return (
-    <>
+    <div className="admin-reviews-page">
       <PageHead
         title="Reviews"
         sub="Reviews submitted by real customers after completed services."
@@ -858,28 +1124,36 @@ export function Reviews() {
           text="Reviews will appear after customers complete a service and submit one."
         />
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              {["ID", "Customer", "Shop", "Rating", "Review"].map((h) => (
-                <Th key={h}>{h}</Th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r[0]}>
-                <Td>{r[0]}</Td>
-                <Td>{r[1]}</Td>
-                <Td>{r[2]}</Td>
-                <Td>{r[3]}/5</Td>
-                <Td>{r[4]}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <div className="admin-review-list">
+          {rows.map((review) => (
+            <article key={review[0]} className="admin-review-card">
+              <div className="admin-review-card-top">
+                <span className="admin-review-avatar"><UserRound size={17} /></span>
+                <div className="admin-review-person">
+                  <h2>{review[1] || "Customer"}</h2>
+                  <p>{review[2]}</p>
+                </div>
+                {review[5] && <time>{review[5]}</time>}
+              </div>
+              <div className="admin-review-rating">
+                <span aria-label={`${review[3]} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      size={16}
+                      fill={star <= Number(review[3]) ? "currentColor" : "none"}
+                    />
+                  ))}
+                </span>
+                <strong>{review[3]}/5</strong>
+              </div>
+              <p className="admin-review-text">{review[4]}</p>
+              <span className="admin-review-id">Review · {review[0]}</span>
+            </article>
+          ))}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 export function AdminNotifications() {
@@ -892,12 +1166,12 @@ export function AdminNotifications() {
   };
   const list = adminData.notifications || [];
   return (
-    <>
+    <div className="admin-notifications-page">
       <PageHead
         title="Notifications"
         sub="Platform-wide announcements and alerts."
       />
-      <div className="flex gap-2 mb-6">
+      <div className="admin-announcement-compose">
         <input
           className="input"
           placeholder="Write an announcement"
@@ -915,29 +1189,28 @@ export function AdminNotifications() {
           text="Platform notifications will appear here."
         />
       ) : (
-        list.map((n) => (
-          <div
-            key={n.id}
-            className="py-4 border-b border-khaki flex justify-between gap-3"
-          >
-            <div>
-              <b>{n.text}</b>
-              <p className="text-xs text-coffee/60 mt-1">
-                {relativeTime(n.createdAt || n.time)}
-              </p>
+        <div className="admin-notification-list">
+        {list.map((n) => (
+          <article key={n.id} className="admin-notification-card">
+            <span className="admin-notification-icon"><Bell size={18} /></span>
+            <div className="admin-notification-copy">
+              <p>{n.text}</p>
+              <time>{relativeTime(n.createdAt || n.time)}</time>
             </div>
             <button
               type="button"
-              className="text-coffee/50 hover:text-rose"
+              className="admin-notification-delete"
               title="Delete notification"
+              aria-label="Delete notification"
               onClick={() => removeNotification(n.id)}
             >
               <Trash2 size={16} />
             </button>
-          </div>
-        ))
+          </article>
+        ))}
+        </div>
       )}
-    </>
+    </div>
   );
 }
 export function Security() {
